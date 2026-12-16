@@ -114,6 +114,9 @@ if (-not $Repack) {
   # keep only the Windows x64 native binaries
   $usbPre = Join-Path $BackendWork "node_modules\usb\prebuilds"
   if (Test-Path $usbPre) { Get-ChildItem $usbPre -Directory | Where-Object { $_.Name -ne "win32-x64" } | Remove-Item -Recurse -Force }
+  # better-sqlite3 13+ ships one prebuilt .node per platform; keep only the Windows x64 one
+  $bsPre = Join-Path $BackendWork "node_modules\better-sqlite3\prebuilds"
+  if (Test-Path $bsPre) { Get-ChildItem $bsPre | Where-Object { $_.Name -ne "win32-x64.node" -and $_.Name -ne "win32-x64" } | Remove-Item -Recurse -Force }
   foreach ($d in "node_modules\better-sqlite3\deps", "node_modules\better-sqlite3\src") { $p = Join-Path $BackendWork $d; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
   $bkDest = Join-Path $Res "backend"
   New-Item -ItemType Directory -Force -Path $bkDest | Out-Null
