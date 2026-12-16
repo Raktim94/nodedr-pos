@@ -19,6 +19,7 @@ function proxy(req, res, port) {
     { host: '127.0.0.1', port, method: req.method, path: req.url, headers: { ...req.headers, 'x-forwarded-for': req.socket.remoteAddress || '127.0.0.1' } },
     (r) => {
       res.writeHead(r.statusCode || 502, r.headers);
+      r.on('error', () => res.destroy()); // backend dropped the connection after sending headers
       r.pipe(res);
     }
   );

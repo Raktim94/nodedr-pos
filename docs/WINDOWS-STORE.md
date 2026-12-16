@@ -35,6 +35,7 @@ The exact path is shown in **Help → Diagnostics**, and **File → Open data fo
 ## Backup and restore
 
 - **File → Back up data…** saves a single `.zip` (database + signatures + product images). It never contains your sign-in secret. It is safe to run while you are working.
+- **Saved integration credentials (card terminal, store connections, email) are encrypted with a key that is not in the `.zip`.** After a reinstall or a move to another PC, restoring the `.zip` brings back everything else, but those credentials cannot be decrypted. Keep the original keys/passwords handy and enter them again under Settings. Staff sign-ins are unaffected.
 - **File → Import or restore data…** restores a backup. It always shows what is inside first, keeps a safety copy of your current data (in `backups\`), and refuses data created by a *newer* version of the app.
 - Before every database upgrade the app copies your database to `backups\` and checks the copy. If the upgrade fails or is interrupted, your previous data is put back automatically and the app tells you.
 
@@ -45,11 +46,15 @@ Importing never changes your Docker installation: it only reads from it.
 1. **Easiest:** **File → Import or restore data… → Find my Docker installation** (needs Docker Desktop running).
 2. **Or copy the data out yourself** (PowerShell), then choose **A data folder…**:
 
+   Stop the backend first so the copy is a consistent snapshot (copying a database that is being written can miss recent sales), copy into a **new, empty** folder, then start it again, even if the copy fails:
+
    ```powershell
+   docker stop nodedr-pos-backend
    docker cp nodedr-pos-backend:/app/data C:\nodedr-docker-data
+   docker start nodedr-pos-backend
    ```
 
-   (`docker compose cp backend:/app/data .\nodedr-docker-data` works too.) The folder must contain `pos.db`.
+   (`docker compose stop backend`, `docker compose cp backend:/app/data .\nodedr-docker-data`, `docker compose start backend` works too.) The folder must contain `pos.db`.
 3. Check the summary (shop name, products, invoices), confirm, and the app restarts with your data. An older database is upgraded automatically, with a backup first.
 
 Staff sign-ins, products, customers, invoices and settings come across. Everyone has to sign in again once.

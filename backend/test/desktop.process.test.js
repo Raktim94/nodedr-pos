@@ -36,6 +36,14 @@ async function launch() {
   return { dir, port, nonce, child, exited, health, log: () => log };
 }
 
+// Ask nicely, then force-kill: a hung child must never stall the whole test run.
+async function stop(s, ms = 8000) {
+  try { s.child.stdin.write('shutdown\n'); } catch { /* already gone */ }
+  const code = await Promise.race([s.exited, new Promise((r) => setTimeout(() => r('timeout'), ms))]);
+  if (code === 'timeout') { s.child.kill('SIGKILL'); await s.exited; }
+  return code;
+}
+
 test('backend: loopback only, echoes the instance nonce, keeps all state in the data dir', async () => {
   const s = await launch();
   try {
@@ -52,24 +60,23 @@ test('backend: loopback only, echoes the instance nonce, keeps all state in the 
       assert.equal(reachable, false, `must not be reachable on ${i.address}`);
     }
   } finally {
-    s.child.stdin.write('shutdown\n');
-    await s.exited;
+    await stop(s);
   }
 });
 
 test('backend exits cleanly (WAL folded back) when asked to shut down', async () => {
   const s = await launch();
-  assert.equal(s.health?.status, 'ok', s.log());
-  s.child.stdin.write('shutdown\n');
-  assert.equal(await s.exited, 0);
+  try { assert.equal(s.health?.status, 'ok', s.log()); } catch (e) { await stop(s); throw e; }
+  assert.equal(await stop(s), 0);
   const wal = path.join(s.dir, 'pos.db-wal');
   assert.ok(!fs.existsSync(wal) || fs.statSync(wal).size === 0, 'WAL checkpointed');
 });
 
 test('backend exits by itself when its parent goes away (stdin closes) — no orphaned process', async () => {
   const s = await launch();
-  assert.equal(s.health?.status, 'ok', s.log());
+  try { assert.equal(s.health?.status, 'ok', s.log()); } catch (e) { await stop(s); throw e; }
   s.child.stdin.end();
   const code = await Promise.race([s.exited, new Promise((r) => setTimeout(() => r('still running'), 8000))]);
+  if (code === 'still running') s.child.kill('SIGKILL');
   assert.equal(code, 0);
 });

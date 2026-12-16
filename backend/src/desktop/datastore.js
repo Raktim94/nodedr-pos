@@ -23,6 +23,12 @@ const REQUIRED_TABLES = ['User', 'ShopSettings', 'Product', 'Invoice'];
 const KEEP_PRE_MIGRATION_BACKUPS = 5;
 
 const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+/** `<dir>/<base><ext>`, or `<base>-2<ext>`, `-3`... so a second preservation in the same second never overwrites the first. */
+function uniquePath(dir, base, ext = '') {
+  let out = path.join(dir, base + ext);
+  for (let n = 2; fs.existsSync(out); n += 1) out = path.join(dir, `${base}-${n}${ext}`);
+  return out;
+}
 const sidecars = (p) => [p, `${p}-wal`, `${p}-shm`];
 const rmDb = (p) => sidecars(p).forEach((f) => fs.rmSync(f, { force: true }));
 const fail = (code, message, extra = {}) => ({ ok: false, code, message, ...extra });
@@ -170,6 +176,11 @@ function prepare({ dataDir, migrationsDir, onProgress = () => {}, now = () => ne
     return fail('NEWER_DB', 'This database was created by a newer version of NodeDR POS. It was left untouched — update the app from the Microsoft Store.', { unknown: plan.unknown });
   }
 
+  if (plan.incomplete && plan.incomplete.length) {
+    db.close();
+    return fail('INCOMPLETE_MIGRATION', 'This database has an unfinished migration from an interrupted update. It was left untouched.', { incomplete: plan.incomplete });
+  }
+
   if (!plan.pending.length) {
     try { verifyReadable(db); } catch (err) {
       db.close();
@@ -271,6 +282,7 @@ function createBackup({ dataDir, destFile, appVersion = 'unknown', now = () => n
 }
 
 const SAFE_ENTRY = /^(manifest\.json|pos\.db|display-key|(signatures|product-images)\/[^/\\]+(\/[^/\\]+)*)$/;
+const hasDotSegment = (name) => name.split('/').some((seg) => seg === '.' || seg === '..');
 
 /** Copy a source (zip, raw db file, or folder) into a scratch folder with a normalised layout. */
 function stageSource(source, stageDir) {
@@ -297,7 +309,9 @@ function stageSource(source, stageDir) {
     for (const [name, data] of Object.entries(entries)) {
       if (name.endsWith('/')) continue;
       if (!SAFE_ENTRY.test(name)) continue; // ignore anything unexpected; never write outside stageDir
+      if (hasDotSegment(name)) continue; // "signatures/../../pos.db" matches SAFE_ENTRY but escapes stageDir
       const out = path.join(stageDir, ...name.split('/'));
+      if (path.relative(stageDir, out).split(path.sep)[0] === '..' || path.isAbsolute(path.relative(stageDir, out))) continue;
       fs.mkdirSync(path.dirname(out), { recursive: true });
       fs.writeFileSync(out, data);
     }
@@ -364,26 +378,53 @@ function importInto({ dataDir, source, migrationsDir, replace = false, appVersio
       if (!replace) {
         return fail('DEST_EXISTS', 'This install already has data. Importing would replace it.', { current: cur, incoming: insp.summary, destNewer });
       }
-      const zip = path.join(backupsDir, `pre-import-${stamp(now())}.zip`);
+      const zip = uniquePath(backupsDir, `pre-import-${stamp(now())}`, '.zip');
       const made = createBackup({ dataDir, destFile: zip, appVersion, now });
       if (made.ok) safety = zip;
       else {
-        safety = path.join(backupsDir, `pre-import-${stamp(now())}-raw.db`);
-        fs.copyFileSync(dbPath, safety);
+        // The zip failed (e.g. a damaged database): keep the whole original set - database,
+        // its WAL/SHM and the asset folders - side by side. If that fails too, nothing is replaced.
+        safety = uniquePath(backupsDir, `pre-import-${stamp(now())}-raw`);
+        fs.mkdirSync(safety);
+        sidecars(dbPath).forEach((f) => fs.existsSync(f) && fs.copyFileSync(f, path.join(safety, path.basename(f))));
+        ASSET_DIRS.forEach((d) => fs.existsSync(path.join(dataDir, d)) && fs.cpSync(path.join(dataDir, d), path.join(safety, d), { recursive: true }));
+        ASSET_FILES.forEach((f) => fs.existsSync(path.join(dataDir, f)) && fs.copyFileSync(path.join(dataDir, f), path.join(safety, f)));
       }
     }
 
     const incoming = path.join(dataDir, `${DB_FILE}.importing`);
     snapshotDb(path.join(stage, DB_FILE), incoming); // collapses any -wal in the source into one clean file
-    rmDb(dbPath);
-    fs.renameSync(incoming, dbPath);
-    ASSET_DIRS.forEach((d) => {
-      fs.rmSync(path.join(dataDir, d), { recursive: true, force: true });
-      if (fs.existsSync(path.join(stage, d))) fs.cpSync(path.join(stage, d), path.join(dataDir, d), { recursive: true });
-    });
-    ASSET_FILES.forEach((f) => {
-      if (fs.existsSync(path.join(stage, f))) fs.copyFileSync(path.join(stage, f), path.join(dataDir, f));
-    });
+
+    // Move the current data aside, install the incoming data, and put the original
+    // back if anything fails part-way, so a failed import never leaves a half-installed mix.
+    const undo = fs.mkdtempSync(path.join(dataDir, '.undo-'));
+    const names = [...sidecars(DB_FILE), ...ASSET_DIRS, ...ASSET_FILES];
+    const moved = [];
+    const installed = [];
+    try {
+      for (const n of names) {
+        const cur = path.join(dataDir, n);
+        if (fs.existsSync(cur)) { fs.renameSync(cur, path.join(undo, n)); moved.push(n); }
+      }
+      fs.renameSync(incoming, dbPath);
+      installed.push(DB_FILE);
+      ASSET_DIRS.forEach((d) => {
+        if (!fs.existsSync(path.join(stage, d))) return;
+        installed.push(d);
+        fs.cpSync(path.join(stage, d), path.join(dataDir, d), { recursive: true });
+      });
+      ASSET_FILES.forEach((f) => {
+        if (!fs.existsSync(path.join(stage, f))) return;
+        installed.push(f);
+        fs.copyFileSync(path.join(stage, f), path.join(dataDir, f));
+      });
+    } catch (err) {
+      for (const n of new Set([...installed, ...moved])) fs.rmSync(path.join(dataDir, n), { recursive: true, force: true });
+      for (const n of moved) fs.renameSync(path.join(undo, n), path.join(dataDir, n));
+      throw err;
+    } finally {
+      fs.rmSync(undo, { recursive: true, force: true });
+    }
     return { ok: true, summary: insp.summary, safetyBackup: safety };
   } catch (err) {
     return fail('IMPORT_FAILED', `Import failed: ${err.message}`);

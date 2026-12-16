@@ -240,3 +240,51 @@ test('non-backup files are rejected without side effects', () => {
   assert.equal(r.code, 'BAD_BACKUP');
   assert.ok(!fs.existsSync(path.join(dst, 'pos.db')));
 });
+
+test('a dot-dot zip entry cannot overwrite the live database before the replace guard', () => {
+  const { zipSync } = require('fflate');
+  const base = tmp();
+  ds.prepare({ dataDir: base, migrationsDir: MIG });
+  const evil = path.join(tmp(), 'evil2.zip');
+  fs.writeFileSync(evil, zipSync({ 'pos.db': new Uint8Array(fs.readFileSync(path.join(base, 'pos.db'))), 'signatures/../../pos.db': new Uint8Array(Buffer.from('OVERWRITTEN')) }));
+  const dst = tmp();
+  ds.prepare({ dataDir: dst, migrationsDir: MIG });
+  const before = fs.readFileSync(path.join(dst, 'pos.db'));
+  const r = ds.importInto({ dataDir: dst, source: evil, migrationsDir: MIG }); // replace not confirmed
+  assert.equal(r.code, 'DEST_EXISTS');
+  assert.ok(fs.readFileSync(path.join(dst, 'pos.db')).equals(before), 'live database untouched');
+});
+
+test('a failed replace restores the original database and assets', () => {
+  const src = tmp();
+  ds.prepare({ dataDir: src, migrationsDir: MIG });
+  fs.mkdirSync(path.join(src, 'signatures'));
+  fs.writeFileSync(path.join(src, 'signatures', 'new.png'), 'new');
+  const dst = tmp();
+  ds.prepare({ dataDir: dst, migrationsDir: MIG });
+  fs.mkdirSync(path.join(dst, 'signatures'));
+  fs.writeFileSync(path.join(dst, 'signatures', 'old.png'), 'old');
+  const before = fs.readFileSync(path.join(dst, 'pos.db'));
+  const realCp = fs.cpSync;
+  fs.cpSync = (from, to, o) => { if (String(to).endsWith('signatures') && !String(to).includes('.stage-')) throw new Error('disk full'); return realCp(from, to, o); };
+  let r;
+  try { r = ds.importInto({ dataDir: dst, source: src, migrationsDir: MIG, replace: true }); } finally { fs.cpSync = realCp; }
+  assert.equal(r.code, 'IMPORT_FAILED');
+  assert.ok(fs.readFileSync(path.join(dst, 'pos.db')).equals(before), 'original database restored');
+  assert.equal(fs.readFileSync(path.join(dst, 'signatures', 'old.png'), 'utf8'), 'old');
+  assert.ok(!fs.existsSync(path.join(dst, 'signatures', 'new.png')));
+  assert.deepEqual(fs.readdirSync(dst).filter((f) => f.startsWith('.undo-')), []);
+});
+
+test('two replacements in the same second keep both safety copies', () => {
+  const src = tmp();
+  ds.prepare({ dataDir: src, migrationsDir: MIG });
+  const dst = tmp();
+  ds.prepare({ dataDir: dst, migrationsDir: MIG });
+  const fixed = () => new Date('2026-01-01T00:00:00.500Z');
+  const a = ds.importInto({ dataDir: dst, source: src, migrationsDir: MIG, replace: true, now: fixed });
+  const b = ds.importInto({ dataDir: dst, source: src, migrationsDir: MIG, replace: true, now: fixed });
+  assert.ok(a.ok && b.ok);
+  assert.notEqual(a.safetyBackup, b.safetyBackup);
+  assert.ok(fs.existsSync(a.safetyBackup) && fs.existsSync(b.safetyBackup));
+});

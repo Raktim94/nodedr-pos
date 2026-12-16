@@ -31,10 +31,24 @@ function createLogger(logDir, redact = (s) => s) {
     childSink(name) {
       rotate(file(name));
       const fd = fs.openSync(file(name), 'a');
+      // A secret can be split across two chunks, so redact whole lines only and
+      // hold the unfinished tail until its newline (or the sink closing) arrives.
+      const tails = new Map();
+      const out = (text) => { try { fs.writeSync(fd, redact(text)); } catch { /* ignore */ } };
       return {
         fd,
-        write: (chunk) => { try { fs.writeSync(fd, redact(String(chunk))); } catch { /* ignore */ } },
-        close: () => { try { fs.closeSync(fd); } catch { /* ignore */ } },
+        write: (chunk, stream = 'out') => {
+          const text = (tails.get(stream) || '') + String(chunk);
+          const cut = text.lastIndexOf('\n');
+          if (cut < 0) { tails.set(stream, text); return; }
+          tails.set(stream, text.slice(cut + 1));
+          out(text.slice(0, cut + 1));
+        },
+        close: () => {
+          for (const t of tails.values()) if (t) out(t + '\n');
+          tails.clear();
+          try { fs.closeSync(fd); } catch { /* ignore */ }
+        },
       };
     },
   };

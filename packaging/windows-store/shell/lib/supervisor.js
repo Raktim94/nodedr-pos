@@ -17,9 +17,11 @@ function killTree(pid) {
 
 function startChild({ name, command, args, cwd, env, sink, onExit }) {
   const child = spawn(command, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-  child.stdout.on('data', (d) => sink && sink.write(d));
-  child.stderr.on('data', (d) => sink && sink.write(d));
+  child.stdout.on('data', (d) => sink && sink.write(d, 'out'));
+  child.stderr.on('data', (d) => sink && sink.write(d, 'err'));
   child.stdin.on('error', () => {});
+  // flush any unfinished output line (redacted) once both streams have ended
+  child.on('close', () => { if (sink && sink.close) sink.close(); });
   let exited = false;
   let exitInfo = null;
   const done = new Promise((resolve) => {

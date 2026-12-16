@@ -159,3 +159,44 @@ test('window bounds: restored only when still visible on a connected display', (
   assert.equal(settings.visibleBounds({ x: 5000, y: 50, width: 1200, height: 800 }, displays), null);
   assert.equal(settings.visibleBounds({ x: 0, y: 0, width: 100, height: 100 }, displays), null);
 });
+
+test('redaction covers whole quoted values, spaces and escaped quotes included', () => {
+  const r = makeRedactor([]);
+  for (const line of ['PASSWORD="sesame street"', "token='a b c'", 'api_key: " spaced secret "', 'secret="ab\\"cd efg"']) {
+    const out = r(line);
+    assert.ok(!/sesame|a b c|spaced|efg|cd/.test(out), `leaked: ${out}`);
+  }
+});
+
+test('a secret split across two output chunks is still redacted in the log file', () => {
+  const { createLogger } = require('../lib/logger');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nd-log-'));
+  const log = createLogger(dir, makeRedactor(['abcdefghijklmnop']));
+  const sink = log.childSink('backend.log');
+  sink.write('token is abcdefgh', 'out');
+  sink.write('ijklmnop\nnext line', 'out');
+  sink.close();
+  const text = fs.readFileSync(path.join(dir, 'backend.log'), 'utf8');
+  assert.ok(!text.includes('abcdefgh') && !text.includes('ijklmnop'), text);
+  assert.ok(text.includes('next line'), 'unfinished line is flushed on close');
+});
+
+test('gateway destroys the downstream response if the backend drops mid-body', async () => {
+  const http = require('http');
+  const { createGateway } = require('../lib/gateway');
+  const backend = http.createServer((q, s) => { s.writeHead(200, { 'content-length': '100' }); s.write('partial'); setTimeout(() => s.destroy(), 20); });
+  await new Promise((r) => backend.listen(0, '127.0.0.1', r));
+  const gw = createGateway({ getBackendPort: () => backend.address().port, getFrontendPort: () => 1, nonce: 'n' });
+  const port = await gw.listen([0]);
+  const unhandled = [];
+  const h = (e) => unhandled.push(e);
+  process.on('uncaughtException', h);
+  await new Promise((resolve) => {
+    const q = http.get({ host: '127.0.0.1', port, path: '/api/x', headers: { host: `127.0.0.1:${port}` } }, (res) => { res.on('error', () => resolve()); res.on('close', resolve); res.resume(); });
+    q.on('error', () => resolve());
+  });
+  await new Promise((r) => setTimeout(r, 100));
+  process.off('uncaughtException', h);
+  await gw.close(); backend.close();
+  assert.deepEqual(unhandled, []);
+});

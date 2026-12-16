@@ -209,9 +209,19 @@ async function startServices() {
 }
 
 // ---- database ----------------------------------------------------------------
-const tool = (args, onProgress) => runDbTool({
-  nodeExe: NODE_EXE, toolPath: DBTOOL, backendDir: BACKEND_DIR, args: [...args, '--data', DATA_DIR], onProgress, log: (l) => log.to('migration.log', l),
-});
+// Database tool runs are tracked so quitting waits for them: Windows does not stop a
+// child when its parent exits, and a relaunch must never overlap a tool still writing.
+const activeTools = new Set();
+const tool = (args, onProgress) => {
+  const p = runDbTool({
+    nodeExe: NODE_EXE, toolPath: DBTOOL, backendDir: BACKEND_DIR, args: [...args, '--data', DATA_DIR], onProgress, log: (l) => log.to('migration.log', l),
+  });
+  activeTools.add(p);
+  p.finally(() => activeTools.delete(p));
+  return p;
+};
+// One owner for data replacement: while an import runs, no other import or boot may start.
+let importing = false;
 
 const describe = (s) => `${s.shopName ? `“${s.shopName}” — ` : ''}${s.products} products, ${s.invoices} invoices, ${s.customers} customers, ${s.users} users`;
 
@@ -248,8 +258,8 @@ async function offerLegacyImport() {
 }
 
 // ---- boot ----------------------------------------------------------------------
-async function boot() {
-  if (booting) return;
+async function boot({ fromImport = false } = {}) {
+  if (booting || (importing && !fromImport)) return;
   booting = true; shuttingDown = false; state = 'starting'; lastError = null;
   try {
     if (!win) return;
@@ -332,10 +342,16 @@ async function runImport(source, { replace }) {
   if (!r.ok) {
     await dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: 'The import failed. Your previous data was kept.', detail: r.message });
   }
-  await boot();
+  await boot({ fromImport: true });
 }
 
 async function chooseAndImport() {
+  if (importing) return;
+  importing = true;
+  try { await chooseAndImportInner(); } finally { importing = false; }
+}
+
+async function chooseAndImportInner() {
   const replace = fs.existsSync(DB_FILE);
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', title: APP_NAME, noLink: true, defaultId: 0, cancelId: 3,
@@ -437,6 +453,7 @@ if (!app.requestSingleInstanceLock()) {
     e.preventDefault();
     log.info('shutting down');
     (async () => {
+      if (activeTools.size) { log.info('waiting for the database tool to finish'); await Promise.race([Promise.allSettled([...activeTools]), new Promise((r) => setTimeout(r, 120000))]); }
       try { if (gateway) await Promise.race([gateway.close(), new Promise((r) => setTimeout(r, 1500))]); } catch { /* ignore */ }
       await stopChildren();
       try { fs.rmSync(path.join(DATA_DIR, 'runtime.json'), { force: true }); } catch { /* ignore */ }
