@@ -91,6 +91,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   if (saved && saved.maximized) win.maximize();
+  // The web app's <title> is SEO copy; the desktop window keeps the app's own name.
+  win.on('page-title-updated', (e) => e.preventDefault());
   win.once('ready-to-show', () => win.show());
   win.on('close', () => {
     try {
