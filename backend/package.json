@@ -50,7 +50,7 @@
     "fast-uri": ">=4.2.3",
     "body-parser": ">=2.4.0",
     "@hono/node-server": ">=2.1.11",
-    "hono": ">=4.13.20",
+    "hono": ">=5.0.5",
     "effect": ">=3.22.1 <4",
     "valibot": ">=1.4.2",
     "deepmerge-ts": ">=8.0.0",
