@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds the NodeDR POS Microsoft Store package: Nodedr-POS-<version>-x64.msix
   and the Partner Center upload file Nodedr-POS-<version>-x64.msixupload.
@@ -90,8 +90,11 @@ if (-not $Repack) {
   Copy-Item (Join-Path $BackendSrc "src") (Join-Path $BackendWork "src") -Recurse
   Push-Location $BackendWork
   try {
-    Run npm @("ci", "--no-audit", "--no-fund")
+    # --ignore-scripts: better-sqlite3@13 ships prebuilds/ in the package and the
+    # nested better-sqlite3@12 is fetched by `npm rebuild` below, so no C++ toolchain needed.
+    Run npm @("ci", "--no-audit", "--no-fund", "--ignore-scripts")
     Run npx @("prisma", "generate")
+    Run npm @("rebuild", "better-sqlite3")
     # `npm prune` would drop the generated client (it lives in a dot-folder), so keep a copy.
     $gen = Join-Path $BackendWork "node_modules\.prisma"
     if (-not (Test-Path (Join-Path $gen "client"))) { Die "prisma generate produced no client" }
