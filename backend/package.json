@@ -20,7 +20,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
@@ -39,7 +39,7 @@
     "nodemailer": "^10.6.7",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
-    "read-excel-file": "^9.3.28",
+    "read-excel-file": "^9.3.32",
     "usb": "2.18.0",
     "zod": "^4.6.7"
   },
