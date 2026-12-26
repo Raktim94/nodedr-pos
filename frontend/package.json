@@ -16,18 +16,18 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.20",
-    "@tanstack/react-query": "^5.108.7",
+    "@hookform/resolvers": "^7.0.26",
+    "@tanstack/react-query": "^5.108.9",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "clsx": "^2.1.1",
     "jsbarcode": "^3.12.3",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.95.0",
     "next": "16.5.3",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "^7.93.0",
+    "react-hook-form": "^7.94.0",
     "recharts": "^3.11.3",
     "zod": "^4.6.7"
   },
@@ -41,7 +41,7 @@
     "eslint": "^10.17.0",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "overrides": {
     "postcss": ">=8.5.18",
