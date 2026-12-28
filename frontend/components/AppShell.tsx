@@ -122,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-1 flex-col lg:flex-row">
       <header className="flex items-center justify-between border-b border-border-subtle bg-surface px-4 py-3 lg:hidden">
         <div className="flex items-center gap-2">
-          <Image src="/logo.png" alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-full" aria-hidden="true" />
+          <Image src="/logo.png" alt="" width={28} height={28} className="h-7 w-7 shrink-0" aria-hidden="true" />
           <span className="truncate font-semibold text-foreground">{shop?.shopName || "ShopRetto"}</span>
         </div>
         <div className="flex items-center gap-1">
@@ -162,9 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       >
         <div className="flex items-center gap-2.5 border-b border-border-subtle px-5 py-5">
-          <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft">
-            <Image src="/logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] rounded-md" aria-hidden="true" />
-          </span>
+          <Image src="/logo.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0" aria-hidden="true" />
           <span className="truncate font-semibold tracking-tight text-foreground">{shop?.shopName || "ShopRetto"}</span>
         </div>
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Image from "next/image";
+import { Wordmark } from "@/components/Wordmark";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -114,8 +114,8 @@ export default function OnboardingPage() {
       </div>
       <Card className="w-full max-w-lg p-8">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <Image src="/logo.png" alt="ShopRetto" width={64} height={64} className="h-16 w-16 rounded-full" priority />
-          <h1 className="text-xl font-semibold text-foreground">{t("onboarding.welcome")}</h1>
+          <Wordmark className="w-56" />
+          <h1 className="sr-only">{t("onboarding.welcome")}</h1>
           <p className="text-sm text-foreground/60">{t("onboarding.subtitle")}</p>
         </div>
 
