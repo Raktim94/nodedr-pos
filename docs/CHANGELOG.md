@@ -2,6 +2,17 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
+## What's new in 1.8.1
+
+- **Security** — patched advisories in `hono`, `mysql2` and `node-forge`; updated `helmet` to 9.
+- **Fixed** the sales CSV export showing UTC instead of shop time.
+- **In-app dialogs** replace the browser's confirm and alert pop-ups.
+
+## What's new in 1.8
+
+- **NodeDR POS is now ShopRetto.**
+- **Fixed** refunds, unpaid balances, shift drawer totals, reports net of returns, and repeated checkouts.
+
 ## What's new in 1.7
 
 - **Security hardening** — sign-in is limited per account as well as per address; changing or
