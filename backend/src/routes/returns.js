@@ -9,6 +9,7 @@ const { qtySchema } = require('../lib/qty');
 const verifactu = require('../lib/verifactu/service');
 
 const { getSettings } = require('../lib/settings');
+const { maxLineRefund, unpaidOnBill, reversePoints } = require('../lib/refunds');
 const { httpError } = require('../lib/http');
 const router = express.Router();
 router.use(requireAuth, requirePerm('returns'));
@@ -67,10 +68,7 @@ router.post('/', requirePasswordConfirm, async (req, res) => {
             { status: 409 }
           );
         }
-        // Refund proportionally to what was actually charged for this line
-        // (invoiceItem.total already reflects any per-line discount
-        // proration), not the pre-discount unit price.
-        const refundAmount = round2((invoiceItem.total / invoiceItem.quantity) * line.quantity);
+        const refundAmount = maxLineRefund(invoice, invoiceItem, line.quantity);
         // If IMEIs were recorded on this line, the return must say which ones come back.
         let units = [];
         const soldUnits = await tx.serialUnit.findMany({ where: { invoiceItemId: invoiceItem.id, status: 'SOLD' } });
@@ -92,11 +90,31 @@ router.post('/', requirePasswordConfirm, async (req, res) => {
         }
       }
 
+      // Unpaid money is cancelled before anything is paid out. DUE_ADJUST
+      // clears any due the customer has; what is left over becomes store credit.
+      let dueAdjusted = 0;
+      if (invoice.customerId) {
+        const customer = await tx.customer.findUnique({ where: { id: invoice.customerId } });
+        const limit = body.refundMethod === 'DUE_ADJUST' ? customer.totalDue : Math.min(customer.totalDue, await unpaidOnBill(tx, invoice));
+        dueAdjusted = round2(Math.max(0, Math.min(totalRefund, limit)));
+        const credit = body.refundMethod === 'DUE_ADJUST' ? round2(totalRefund - dueAdjusted) : 0;
+        if (dueAdjusted > 0 || credit > 0) {
+          await tx.customer.update({
+            where: { id: customer.id },
+            data: { totalDue: round2(customer.totalDue - dueAdjusted), creditBalance: round2(customer.creditBalance + credit) },
+          });
+        }
+      }
+      await reversePoints(tx, invoice, returnLines.map((l) => ({ invoiceItemId: l.invoiceItem.id, quantity: l.quantity })));
+      const openShift = await tx.shift.findFirst({ where: { userId: req.user.id, closedAt: null }, select: { id: true } });
+
       const created = await tx.return.create({
         data: {
           invoiceId: invoice.id,
           customerId: invoice.customerId,
           totalRefund,
+          dueAdjusted,
+          shiftId: openShift?.id ?? null,
           refundMethod: body.refundMethod,
           note: body.note || null,
           items: {
@@ -124,14 +142,6 @@ router.post('/', requirePasswordConfirm, async (req, res) => {
           where: { id: l.invoiceItem.productId },
           data: { stock: { increment: l.quantity } },
         });
-      }
-
-      if (body.refundMethod === 'DUE_ADJUST' && invoice.customerId) {
-        const customer = await tx.customer.findUnique({ where: { id: invoice.customerId } });
-        const adjust = Math.min(totalRefund, customer.totalDue);
-        if (adjust > 0) {
-          await tx.customer.update({ where: { id: invoice.customerId }, data: { totalDue: { decrement: adjust } } });
-        }
       }
 
       return { created, productIds: [...new Set(returnLines.map((l) => l.invoiceItem.productId))] };

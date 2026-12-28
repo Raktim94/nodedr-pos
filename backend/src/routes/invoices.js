@@ -1,6 +1,6 @@
 const express = require('express');
 const prisma = require('../lib/prisma');
-const { requireAuth, verifyPassword, hasPerm } = require('../middleware/auth');
+const { requireAuth, requirePerm, verifyPassword, hasPerm } = require('../middleware/auth');
 const { round2 } = require('../lib/pricing');
 const { checkoutSchema, performCheckout } = require('../lib/checkout');
 
@@ -50,19 +50,21 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/invoices/summary — dashboard totals for today
-router.get('/summary', async (req, res) => {
+router.get('/summary', requirePerm('reports'), async (req, res) => {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
-  const [todays, all] = await Promise.all([
+  const [todays, all, todayReturns, allReturns] = await Promise.all([
     prisma.invoice.findMany({ where: { createdAt: { gte: start } } }),
     prisma.invoice.aggregate({ _sum: { totalAmount: true }, _count: true }),
+    prisma.return.aggregate({ where: { createdAt: { gte: start } }, _sum: { totalRefund: true } }),
+    prisma.return.aggregate({ _sum: { totalRefund: true } }),
   ]);
-  const todaysRevenue = round2(todays.reduce((s, i) => s + i.totalAmount, 0));
+  const todaysRevenue = round2(todays.reduce((s, i) => s + i.totalAmount, 0) - (todayReturns._sum.totalRefund || 0));
   res.json({
     todaysCount: todays.length,
     todaysRevenue,
     totalSales: all._count,
-    totalRevenue: round2(all._sum.totalAmount || 0),
+    totalRevenue: round2((all._sum.totalAmount || 0) - (allReturns._sum.totalRefund || 0)),
   });
 });
 
@@ -80,16 +82,17 @@ function localDateKey(d) {
 
 // GET /api/invoices/analytics — feeds the dashboard charts: revenue trend
 // over the last 14 days, top-selling products, and payment method mix.
-router.get('/analytics', async (req, res) => {
+router.get('/analytics', requirePerm('reports'), async (req, res) => {
   const since = new Date();
   since.setDate(since.getDate() - 13);
   since.setHours(0, 0, 0, 0);
 
-  const [recent, topItems, byMethod] = await Promise.all([
+  const [recent, returned, topItems, byMethod] = await Promise.all([
     prisma.invoice.findMany({
       where: { createdAt: { gte: since } },
       select: { createdAt: true, totalAmount: true, paymentMethod: true },
     }),
+    prisma.return.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, totalRefund: true } }),
     prisma.invoiceItem.groupBy({
       by: ['productId', 'name'],
       _sum: { quantity: true, total: true },
@@ -119,6 +122,11 @@ router.get('/analytics', async (req, res) => {
     }
   }
 
+  for (const r of returned) {
+    const bucket = trendMap.get(localDateKey(r.createdAt));
+    if (bucket) bucket.revenue = round2(bucket.revenue - r.totalRefund);
+  }
+
   res.json({
     trend: Array.from(trendMap.values()),
     topProducts: topItems.map((t) => ({
@@ -136,12 +144,17 @@ router.get('/analytics', async (req, res) => {
 
 // GET /api/invoices/export.csv?from=&to= — one row per invoice. Defaults to
 // all invoices; from/to (ISO dates) narrow the range for a period report.
-router.get('/export.csv', async (req, res) => {
+router.get('/export.csv', requirePerm('reports'), async (req, res) => {
   const where = {};
   if (req.query.from || req.query.to) {
     where.createdAt = {};
-    if (req.query.from) where.createdAt.gte = new Date(req.query.from);
-    if (req.query.to) where.createdAt.lte = new Date(req.query.to);
+    // A bare date means the whole local day, so `to` includes that day's bills.
+    const bound = (value, endOfDay) => {
+      const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T${endOfDay ? '23:59:59.999' : '00:00:00'}` : value);
+      return Number.isNaN(d.getTime()) ? undefined : d;
+    };
+    if (req.query.from) where.createdAt.gte = bound(req.query.from, false);
+    if (req.query.to) where.createdAt.lte = bound(req.query.to, true);
   }
   const invoices = await prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' } });
 
@@ -176,7 +189,7 @@ router.get('/export.csv', async (req, res) => {
   const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
 
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="sales-export-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="sales-export-${localDateKey(new Date())}.csv"`);
   res.send(csv);
 });
 

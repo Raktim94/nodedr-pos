@@ -219,6 +219,8 @@ model CustomerDuePayment {
   customerId Int
   amount     Float
   note       String?
+  method     String   @default("CASH") // CASH | UPI | CARD
+  shiftId    Int?     // drawer this cash went into (due collected outside a bill)
   createdAt  DateTime @default(now())
   customer   Customer @relation(fields: [customerId], references: [id])
 }
@@ -266,6 +268,8 @@ model Invoice {
   // Card-terminal payment id (Stripe PaymentIntent / Square checkout) that
   // the server verified as paid before accepting this CARD sale.
   paymentRef     String?       @unique
+  // Per-attempt key from the till, so a repeated request returns the same bill.
+  clientRef      String?       @unique
   createdAt      DateTime      @default(now())
   customer       Customer?     @relation(fields: [customerId], references: [id])
   items          InvoiceItem[]
@@ -310,6 +314,9 @@ model Return {
   invoiceId    Int
   customerId   Int?
   totalRefund  Float
+  // Part of totalRefund that cancelled unpaid balance instead of being paid out.
+  dueAdjusted  Float        @default(0)
+  shiftId      Int?         // drawer a standalone cash refund came out of
   refundMethod String // "CASH" | "UPI" | "CARD" | "DUE_ADJUST"
   note         String?
   createdAt    DateTime     @default(now())

@@ -13,6 +13,7 @@ const { getSettings } = require('./settings');
 const { lacksStock, quantityByProduct } = require('./stock');
 const { netOfSale, allocateTender } = require('./settlement');
 const { httpError } = require('./http');
+const { maxLineRefund, unpaidOnBill, reversePoints } = require('./refunds');
 const checkoutSchema = z
   .object({
     customerName: z.string().trim().max(200).optional().or(z.literal('')),
@@ -64,6 +65,8 @@ const checkoutSchema = z
     creditApplied: z.number().min(0).default(0),
     // Idempotency key for API/webhook bills — the same ref never bills twice.
     externalRef: z.string().trim().min(1).max(120).optional(),
+    // Till-side idempotency key: a repeated request returns the first bill.
+    clientRef: z.string().trim().min(8).max(64).optional(),
     customerGstin: z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters').optional().or(z.literal('')),
     // Multi-currency: the currency the customer pays in. The RATE is always
     // taken from the server's own table, never from the client.
@@ -126,6 +129,8 @@ async function performCheckout(body, ctx = {}) {
 // raised above it — you can't refund more than the customer paid.
 async function collectReturns(tx, returns) {
   let returnValue = 0;
+  let dueSetoff = 0;
+  const dueLeft = new Map(); // customerId -> due not yet cancelled by this bill
   const restock = new Map();
   const returnRecords = [];
   const returnSerials = [];
@@ -146,7 +151,7 @@ async function collectReturns(tx, returns) {
       if (rl.quantity > returnable + 1e-9) {
         throw httpError(`Only ${returnable} of "${invItem.name}" can still be returned`, 409);
       }
-      const maxRefund = round2((invItem.total / invItem.quantity) * rl.quantity);
+      const maxRefund = maxLineRefund(original, invItem, rl.quantity);
       const refund = rl.refundAmount != null ? round2(Math.min(Math.max(0, rl.refundAmount), maxRefund)) : maxRefund;
       groupRefund = round2(groupRefund + refund);
       returnValue = round2(returnValue + refund);
@@ -169,9 +174,20 @@ async function collectReturns(tx, returns) {
         refundAmount: refund,
       });
     }
-    returnRecords.push({ invoiceId: original.id, customerId: original.customerId, groupRefund, lines, originalItems: original.items });
+    let dueAdjusted = 0;
+    if (original.customerId) {
+      if (!dueLeft.has(original.customerId)) {
+        const owner = await tx.customer.findUnique({ where: { id: original.customerId } });
+        dueLeft.set(original.customerId, owner.totalDue);
+      }
+      const left = dueLeft.get(original.customerId);
+      dueAdjusted = round2(Math.max(0, Math.min(groupRefund, left, await unpaidOnBill(tx, original))));
+      dueLeft.set(original.customerId, round2(left - dueAdjusted));
+      dueSetoff = round2(dueSetoff + dueAdjusted);
+    }
+    returnRecords.push({ invoiceId: original.id, customerId: original.customerId, groupRefund, dueAdjusted, lines, original });
   }
-  return { returnValue, restock, returnRecords, returnSerials };
+  return { returnValue: round2(returnValue - dueSetoff), restock, returnRecords, returnSerials };
 }
 
 // Loads the products being sold and refuses a line the shop can't cover.
@@ -294,18 +310,24 @@ async function recordSerialMovements(tx, { serialPlan, returnSerials, lines, cre
 // Persists the returns taken on this bill (audit trail + fiscal record).
 async function persistReturns(tx, { returnRecords, refundValue, refundMode, invoiceNumber, settings }) {
   for (const rr of returnRecords) {
+    await reversePoints(tx, rr.original, rr.lines);
+    if (rr.dueAdjusted > 0) {
+      const owner = await tx.customer.findUnique({ where: { id: rr.customerId } });
+      await tx.customer.update({ where: { id: owner.id }, data: { totalDue: round2(Math.max(0, owner.totalDue - rr.dueAdjusted)) } });
+    }
     const createdReturn = await tx.return.create({
       data: {
         invoiceId: rr.invoiceId,
         customerId: rr.customerId,
         totalRefund: rr.groupRefund,
+        dueAdjusted: rr.dueAdjusted,
         refundMethod: refundValue > 0 ? refundMode : 'BILL_OFFSET',
         note: `Bill ${invoiceNumber}`,
         items: { create: rr.lines },
       },
       include: { items: true },
     });
-    await verifactu.recordReturn(tx, settings, createdReturn, rr.originalItems);
+    await verifactu.recordReturn(tx, settings, createdReturn, rr.original.items);
   }
 }
 
@@ -354,6 +376,11 @@ async function performCheckoutOnce(body, ctx = {}) {
       where: { apiKeyId_externalRef: { apiKeyId: ctx.apiKeyId, externalRef: body.externalRef } },
       include: { items: true },
     });
+    if (prior) return { invoice: prior, deduplicated: true };
+  }
+
+  if (body.clientRef) {
+    const prior = await prisma.invoice.findUnique({ where: { clientRef: body.clientRef }, include: { items: true } });
     if (prior) return { invoice: prior, deduplicated: true };
   }
 
@@ -422,7 +449,8 @@ async function performCheckoutOnce(body, ctx = {}) {
         if (!customer) {
           throw httpError('A customer (with phone number) is required to clear a previous due', 400);
         }
-        duePaidIntent = round2(Math.min(body.duePaid, customer.totalDue));
+        const cancelled = returnRecords.filter((r) => r.customerId === customer.id).reduce((s, r) => s + r.dueAdjusted, 0);
+        duePaidIntent = round2(Math.max(0, Math.min(body.duePaid, customer.totalDue - cancelled)));
       }
 
       if (verifiedTerminal && verifiedTerminal.amount + 0.005 < payable) {
@@ -479,6 +507,7 @@ async function performCheckoutOnce(body, ctx = {}) {
           pointsEarned: computed.pointsEarned,
           source: ctx.source || 'POS',
           externalRef: body.externalRef ?? null,
+          clientRef: body.clientRef ?? null,
           apiKeyId: ctx.apiKeyId ?? null,
           cashierName: ctx.cashierName ?? null,
           shiftId: openShift?.id ?? null,
@@ -495,7 +524,7 @@ async function performCheckoutOnce(body, ctx = {}) {
 
       if (previousDuePaid > 0) {
         await tx.customerDuePayment.create({
-          data: { customerId: customer.id, amount: previousDuePaid, note: `Bill ${invoiceNumber}` },
+          data: { customerId: customer.id, amount: previousDuePaid, note: `Bill ${invoiceNumber}`, method: paymentMethod },
         });
       }
 
@@ -503,7 +532,9 @@ async function performCheckoutOnce(body, ctx = {}) {
       await moveStock(tx, { sold: body.items, restock });
 
       if (customer) {
-        await updateCustomerBalances(tx, { customer, computed, dueAmount, previousDuePaid, refundMode, refundValue, creditApplied });
+        // Re-read: returns above may have changed this customer's balances.
+        const current = await tx.customer.findUnique({ where: { id: customer.id } });
+        await updateCustomerBalances(tx, { customer: current, computed, dueAmount, previousDuePaid, refundMode, refundValue, creditApplied });
       }
 
       return { created, restockProductIds: [...restock.keys()] };

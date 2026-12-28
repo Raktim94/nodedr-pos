@@ -117,6 +117,7 @@ router.post('/', requirePerm('customers'), async (req, res) => {
 
 const settleDueSchema = z.object({
   amount: z.number().positive(),
+  method: z.enum(['CASH', 'UPI', 'CARD']).default('CASH'),
   note: z.string().trim().max(200).optional().or(z.literal('')),
 });
 
@@ -141,8 +142,9 @@ router.post('/:id/settle-due', requirePerm('customers'), async (req, res) => {
       const amount = Math.min(parsed.data.amount, existing.totalDue);
       if (amount <= 0) throw httpError('This customer has no outstanding due', 400);
 
+      const openShift = await tx.shift.findFirst({ where: { userId: req.user.id, closedAt: null }, select: { id: true } });
       await tx.customerDuePayment.create({
-        data: { customerId: id, amount, note: parsed.data.note || null },
+        data: { customerId: id, amount, note: parsed.data.note || null, method: parsed.data.method, shiftId: openShift?.id ?? null },
       });
       // Compute + round in JS rather than a DB-side float `decrement`, so a
       // fully-settled due lands on exactly 0 and can never leave sub-paise

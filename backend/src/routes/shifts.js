@@ -23,14 +23,20 @@ async function shiftTotals(shift) {
     if (i.paymentMethod === 'CASH') cashSales += i.amountPaid + i.previousDuePaid;
     if (i.refundMode === 'CASH') cashRefunds += i.refundValue;
   }
+  // Cash that moved without a bill: returns from the Sales page and dues collected.
+  const refunds = await prisma.return.findMany({ where: { shiftId: shift.id, refundMethod: 'CASH' } });
+  cashRefunds += refunds.reduce((s, r) => s + r.totalRefund - r.dueAdjusted, 0);
+  const collected = await prisma.customerDuePayment.findMany({ where: { shiftId: shift.id, method: 'CASH' } });
+  const duesCollected = collected.reduce((s, p) => s + p.amount, 0);
   const movements = await prisma.shiftMovement.findMany({ where: { shiftId: shift.id }, orderBy: { id: 'asc' } });
   const cashIn = movements.filter((m) => m.type === 'IN').reduce((s, m) => s + m.amount, 0);
   const cashOut = movements.filter((m) => m.type === 'OUT').reduce((s, m) => s + m.amount, 0);
-  const expectedCash = round2(shift.openingFloat + cashSales - cashRefunds + cashIn - cashOut);
+  const expectedCash = round2(shift.openingFloat + cashSales + duesCollected - cashRefunds + cashIn - cashOut);
   return {
     bills: invoices.length,
     salesByMethod: byMethod,
     cashSales: round2(cashSales),
+    duesCollected: round2(duesCollected),
     cashRefunds: round2(cashRefunds),
     cashIn: round2(cashIn),
     cashOut: round2(cashOut),

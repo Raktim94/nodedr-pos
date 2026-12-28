@@ -1,6 +1,7 @@
 // Reporting queries. Aggregations that don't depend on timezone run in SQL;
 // day / hour bucketing is done in JS in the till's local timezone (stored
 // timestamps are UTC), over narrow selected columns only.
+const { Prisma } = require('@prisma/client');
 const prisma = require('./prisma');
 const { round2 } = require('./pricing');
 
@@ -28,25 +29,42 @@ function parseRange(from, to, defaultDays = 30) {
   return { start, end };
 }
 
+// Every sold line, plus every returned line as a negative on the day it came
+// back, so reports are net of returns however the return was made.
+const linesBetween = (start, end) => Prisma.sql`
+  SELECT ii.productId, ii.name, ii.taxRate, ii.quantity AS qty, ii.total AS gross, ii.taxAmount AS tax,
+         ii.costPrice * ii.quantity AS cost
+  FROM InvoiceItem ii JOIN Invoice i ON i.id = ii.invoiceId
+  WHERE i.createdAt >= ${start} AND i.createdAt < ${end}
+  UNION ALL
+  SELECT ii.productId, ii.name, ii.taxRate, -ri.quantity, -ri.refundAmount,
+         CASE WHEN ii.total > 0 THEN -ii.taxAmount * ri.refundAmount / ii.total ELSE 0 END,
+         -ii.costPrice * ri.quantity
+  FROM ReturnItem ri JOIN "Return" r ON r.id = ri.returnId JOIN InvoiceItem ii ON ii.id = ri.invoiceItemId
+  WHERE r.createdAt >= ${start} AND r.createdAt < ${end}`;
+
 async function totalsFor(start, end) {
   const [inv] = await prisma.$queryRaw`
-    SELECT COUNT(*) AS bills, COALESCE(SUM(totalAmount),0) AS revenue, COALESCE(SUM(taxAmount),0) AS tax,
-           COALESCE(SUM(returnValue),0) AS returns, COALESCE(SUM(discountAmount),0) AS discounts
+    SELECT COUNT(*) AS bills, COALESCE(SUM(totalAmount),0) AS sales, COALESCE(SUM(taxAmount),0) AS tax,
+           COALESCE(SUM(discountAmount),0) AS discounts
     FROM Invoice WHERE createdAt >= ${start} AND createdAt < ${end}`;
-  const [cost] = await prisma.$queryRaw`
-    SELECT COALESCE(SUM(ii.costPrice * ii.quantity),0) AS cost, COALESCE(SUM(ii.total - ii.taxAmount),0) AS net
-    FROM InvoiceItem ii JOIN Invoice i ON i.id = ii.invoiceId
-    WHERE i.createdAt >= ${start} AND i.createdAt < ${end}`;
+  const [ret] = await prisma.$queryRaw`
+    SELECT COALESCE(SUM(totalRefund),0) AS returns FROM "Return" WHERE createdAt >= ${start} AND createdAt < ${end}`;
+  const [line] = await prisma.$queryRaw`
+    SELECT COALESCE(SUM(cost),0) AS cost, COALESCE(SUM(gross - tax),0) AS net,
+           COALESCE(SUM(CASE WHEN qty < 0 THEN tax ELSE 0 END),0) AS returnedTax
+    FROM (${linesBetween(start, end)})`;
   const bills = Number(inv.bills);
-  const revenue = round2(Number(inv.revenue));
-  const netSales = round2(Number(cost.net));
-  const costV = round2(Number(cost.cost));
+  const returns = round2(Number(ret.returns));
+  const revenue = round2(Number(inv.sales) - returns);
+  const netSales = round2(Number(line.net));
+  const costV = round2(Number(line.cost));
   const grossProfit = round2(netSales - costV);
   return {
     bills,
     revenue,
-    tax: round2(Number(inv.tax)),
-    returns: round2(Number(inv.returns)),
+    tax: round2(Number(inv.tax) + Number(line.returnedTax)),
+    returns,
     discounts: round2(Number(inv.discounts)),
     netSales,
     cost: costV,
@@ -62,22 +80,20 @@ async function overview(from, to) {
   const { start, end } = parseRange(from, to);
   const span = end - start;
   const prevStart = new Date(start.getTime() - span);
-  const [totals, previous, invoices, categories, products] = await Promise.all([
+  const [totals, previous, invoices, returned, categories, products] = await Promise.all([
     totalsFor(start, end),
     totalsFor(prevStart, start),
     prisma.invoice.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { createdAt: true, totalAmount: true } }),
+    prisma.return.findMany({ where: { createdAt: { gte: start, lt: end } }, select: { createdAt: true, totalRefund: true } }),
     prisma.$queryRaw`
-      SELECT COALESCE(p.category,'Uncategorised') AS category, SUM(ii.quantity) AS qty,
-             SUM(ii.total - ii.taxAmount) AS net, SUM(ii.costPrice * ii.quantity) AS cost
-      FROM InvoiceItem ii JOIN Invoice i ON i.id = ii.invoiceId JOIN Product p ON p.id = ii.productId
-      WHERE i.createdAt >= ${start} AND i.createdAt < ${end}
+      SELECT COALESCE(p.category,'Uncategorised') AS category, SUM(l.qty) AS qty,
+             SUM(l.gross - l.tax) AS net, SUM(l.cost) AS cost
+      FROM (${linesBetween(start, end)}) l JOIN Product p ON p.id = l.productId
       GROUP BY COALESCE(p.category,'Uncategorised') ORDER BY net DESC`,
     prisma.$queryRaw`
-      SELECT ii.productId AS id, ii.name AS name, SUM(ii.quantity) AS qty,
-             SUM(ii.total - ii.taxAmount) AS net, SUM(ii.costPrice * ii.quantity) AS cost
-      FROM InvoiceItem ii JOIN Invoice i ON i.id = ii.invoiceId
-      WHERE i.createdAt >= ${start} AND i.createdAt < ${end}
-      GROUP BY ii.productId, ii.name ORDER BY net DESC LIMIT 15`,
+      SELECT productId AS id, name, SUM(qty) AS qty, SUM(gross - tax) AS net, SUM(cost) AS cost
+      FROM (${linesBetween(start, end)})
+      GROUP BY productId, name ORDER BY net DESC LIMIT 15`,
   ]);
 
   // daily series (zero-filled) + hour x weekday heatmap, local time
@@ -94,6 +110,10 @@ async function overview(from, to) {
     const cell = heat[d.getDay()][d.getHours()];
     cell.bills += 1;
     cell.revenue = round2(cell.revenue + i.totalAmount);
+  }
+  for (const r of returned) {
+    const b = daily.get(dayKey(r.createdAt));
+    if (b) b.revenue = round2(b.revenue - r.totalRefund);
   }
   const shape = (r) => {
     const net = round2(Number(r.net));
@@ -239,9 +259,8 @@ function gstr1Csv(report, section) {
 async function taxSummaryCsv(from, to) {
   const { start, end } = parseRange(from, to);
   const rows = await prisma.$queryRaw`
-    SELECT ii.taxRate AS rate, SUM(ii.total - ii.taxAmount) AS taxable, SUM(ii.taxAmount) AS tax, SUM(ii.total) AS gross
-    FROM InvoiceItem ii JOIN Invoice i ON i.id = ii.invoiceId
-    WHERE i.createdAt >= ${start} AND i.createdAt < ${end} GROUP BY ii.taxRate ORDER BY ii.taxRate`;
+    SELECT taxRate AS rate, SUM(gross - tax) AS taxable, SUM(tax) AS tax, SUM(gross) AS gross
+    FROM (${linesBetween(start, end)}) GROUP BY taxRate ORDER BY taxRate`;
   return toCsv([['Tax rate %', 'Taxable value', 'Tax', 'Gross'], ...rows.map((r) => [r.rate, round2(Number(r.taxable)), round2(Number(r.tax)), round2(Number(r.gross))])]);
 }
 
