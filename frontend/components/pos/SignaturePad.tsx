@@ -14,6 +14,7 @@ export function SignaturePad({ title, onSave, onClose }: { title: string; onSave
   const drawing = useRef(false);
   const [dirty, setDirty] = useState(false);
   const [upload, setUpload] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -58,9 +59,10 @@ export function SignaturePad({ title, onSave, onClose }: { title: string; onSave
   function onFile(f: File | undefined) {
     if (!f) return;
     if (!/^image\/(png|jpeg)$/.test(f.type) || f.size > 300 * 1024) {
-      alert(t("signature.errFile"));
+      setFileError(t("signature.errFile"));
       return;
     }
+    setFileError(null);
     const r = new FileReader();
     r.onload = () => setUpload(String(r.result));
     r.readAsDataURL(f);
@@ -94,6 +96,7 @@ export function SignaturePad({ title, onSave, onClose }: { title: string; onSave
             onPointerLeave={() => (drawing.current = false)}
           />
         )}
+        {fileError && <p role="alert" className="text-sm text-danger">{fileError}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-2">
             <Button variant="secondary" onClick={clear}>

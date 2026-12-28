@@ -5,6 +5,7 @@ import { Copy, Check, Plus, KeyRound } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/Toast";
 import { usePasswordConfirm } from "@/components/PasswordConfirm";
 import { useTranslation } from "@/components/I18nProvider";
@@ -133,6 +134,7 @@ function ApiKeyRow({
   const { withPasswordConfirm } = usePasswordConfirm();
   const update = useUpdateApiKey();
   const del = useDeleteApiKey();
+  const confirm = useConfirm();
 
   async function toggleRevoke() {
     const result = await withPasswordConfirm(apiKey.revoked ? t("settings.integrations.confirmReenable") : t("settings.integrations.confirmRevoke"), (confirmPassword) =>
@@ -142,7 +144,14 @@ function ApiKeyRow({
   }
 
   async function remove() {
-    if (!window.confirm(t("settings.integrations.confirmDelete", { name: apiKey.name }))) return;
+    const ok = await confirm.ask({
+      title: t("settings.integrations.delete"),
+      message: t("settings.integrations.confirmDelete", { name: apiKey.name }),
+      confirmLabel: t("settings.integrations.delete"),
+      cancelLabel: t("settings.integrations.cancel"),
+      destructive: true,
+    });
+    if (!ok) return;
     const result = await withPasswordConfirm(t("settings.integrations.confirmDeleteKey"), (confirmPassword) =>
       del.mutateAsync({ id: apiKey.id, confirmPassword })
     );
@@ -179,6 +188,7 @@ function ApiKeyRow({
           {t("settings.integrations.delete")}
         </Button>
       </div>
+      {confirm.dialog}
     </li>
   );
 }

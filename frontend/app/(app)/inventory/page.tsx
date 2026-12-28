@@ -7,6 +7,7 @@ import { can } from "@/lib/perm";
 import { useMe } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ProductModal } from "@/components/ProductModal";
 import { ProductLookupModal } from "@/components/ProductLookupModal";
 import { productImageSrc } from "@/lib/productImage";
@@ -39,6 +40,7 @@ export default function InventoryPage() {
   const deleteProduct = useDeleteProduct();
   const { show } = useToast();
   const { t } = useTranslation();
+  const confirm = useConfirm();
 
   const sym = currencySymbolOf(shop);
   const money = (n: number) => formatMoney(n, sym);
@@ -71,10 +73,17 @@ export default function InventoryPage() {
     [show, t]
   );
 
-  useBarcodeScanner({ onScan: handleScan, enabled: modal === null && stockTarget === null && !importOpen && !lookupOpen });
+  useBarcodeScanner({ onScan: handleScan, enabled: modal === null && stockTarget === null && !importOpen && !lookupOpen && !confirm.open });
 
   async function handleDelete(product: Product) {
-    if (!window.confirm(t("inventory.confirmDelete", { name: product.name }))) return;
+    const ok = await confirm.ask({
+      title: t("inventory.deleteProduct"),
+      message: t("inventory.confirmDelete", { name: product.name }),
+      confirmLabel: t("inventory.deleteProduct"),
+      cancelLabel: t("customers.cancel"),
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await deleteProduct.mutateAsync(product.id);
       show(t("inventory.deleted"), "success");
@@ -277,6 +286,7 @@ export default function InventoryPage() {
       )}
       {stockTarget && <StockAdjustModal product={stockTarget} onClose={() => setStockTarget(null)} />}
       {labelTarget && <BarcodeLabelModal product={labelTarget} onClose={() => setLabelTarget(null)} />}
+      {confirm.dialog}
     </div>
   );
 }

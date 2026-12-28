@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, CreditCard, MessageCircle, Plus, Search, Star, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { api, describeApiError } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
@@ -50,6 +51,7 @@ export default function CustomersPage() {
   const canEdit = can(me, "customers");
   const qc = useQueryClient();
   const [cardTarget, setCardTarget] = useState<Customer | null>(null);
+  const confirm = useConfirm();
 
   async function shareLink(c: Customer) {
     try {
@@ -73,7 +75,13 @@ export default function CustomersPage() {
   }
 
   async function clearDue(c: Customer) {
-    if (!window.confirm(t("customers.confirmClearDue", { amount: formatMoney(c.totalDue, sym), name: c.name }))) return;
+    const ok = await confirm.ask({
+      title: t("customers.clearDue"),
+      message: t("customers.confirmClearDue", { amount: formatMoney(c.totalDue, sym), name: c.name }),
+      confirmLabel: t("customers.clearDue"),
+      cancelLabel: t("customers.cancel"),
+    });
+    if (!ok) return;
     try {
       await settleDue.mutateAsync({ id: c.id, amount: c.totalDue });
       show(t("customers.dueCleared", { name: c.name }), "success");
@@ -246,6 +254,7 @@ export default function CustomersPage() {
         </Modal>
       )}
       {settleTarget && <SettleDueModal customer={settleTarget} sym={sym} onClose={() => setSettleTarget(null)} />}
+      {confirm.dialog}
     </div>
   );
 }
