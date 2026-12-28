@@ -8,8 +8,8 @@ const d = require('../src/lib/verifactu/domain');
 const aeat = require('../src/lib/verifactu/aeat');
 
 const sys = {
-  producerName: 'NODEDR INFOTECH PRIVATE LIMITED', producerCountry: 'IN', producerIdType: '04', producerId: 'U0000000000000000000',
-  systemName: 'NODEDR POS', systemId: 'NP', version: '1.0.0', installationNumber: 'inst-1',
+  producerName: 'RAKTIM RANJIT', producerCountry: 'IN', producerIdType: '04', producerId: 'U0000000000000000000',
+  systemName: 'SHOPRETTO', systemId: 'NP', version: '1.0.0', installationNumber: 'inst-1',
 };
 
 test('AEAT official hash vectors (cases 1-3)', () => {

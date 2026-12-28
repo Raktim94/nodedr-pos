@@ -1,9 +1,9 @@
 {
   "name": "nodedr-pos-desktop",
-  "productName": "NodeDR POS",
+  "productName": "ShopRetto",
   "version": "1.6.2",
   "private": true,
-  "description": "Desktop shell for the NodeDR POS Microsoft Store edition: starts the local backend and web server, shows the app in a normal window.",
+  "description": "Desktop shell for the ShopRetto Microsoft Store edition: starts the local backend and web server, shows the app in a normal window.",
   "author": "Raktim Ranjit <mail@raktimranjit.com> (https://github.com/Raktim94)",
   "license": "AGPL-3.0-only",
   "main": "main.js",

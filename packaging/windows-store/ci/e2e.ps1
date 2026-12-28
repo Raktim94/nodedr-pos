@@ -82,7 +82,7 @@ $rt = Wait-Ready
 Write-Host "ready: $($rt | ConvertTo-Json -Compress)"
 $main = App-Procs | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 Check "a normal top-level window exists" ($null -ne $main) "(no NodeDRPOS process has a main window)"
-if ($main) { Check "window title mentions NodeDR POS" ($main.MainWindowTitle -match "NodeDR|Nodedr") "(title='$($main.MainWindowTitle)')" }
+if ($main) { Check "window title mentions ShopRetto" ($main.MainWindowTitle -match "ShopRetto") "(title='$($main.MainWindowTitle)')" }
 Check "database created in the package LocalState folder" (Test-Path (Join-Path $data "pos.db"))
 Check "nothing written inside the read-only install folder" (-not (Get-ChildItem $install -Recurse -Filter pos.db -ErrorAction SilentlyContinue))
 Check "no virtualised copy of the data under LocalCache" (-not (Get-ChildItem (Join-Path $localRoot "LocalCache") -Recurse -Filter pos.db -ErrorAction SilentlyContinue))
@@ -226,7 +226,7 @@ if ($UpgradeVersion) {
   $beforeUsers = (Get-Item (Join-Path $data "pos.db")).Length
   & pwsh -File "$PSScriptRoot\..\build-msix.ps1" -Repack -Version $UpgradeVersion -OutDir $Dist -PackageIdentityName $IdentityName -PublisherCn $PublisherCn -SelfSignForTesting
   if ($LASTEXITCODE -ne 0) { throw "repack failed" }
-  $up = Get-ChildItem (Join-Path $Dist "Nodedr-POS-$UpgradeVersion.0-x64.msix") | Select-Object -First 1
+  $up = Get-ChildItem (Join-Path $Dist "ShopRetto-$UpgradeVersion.0-x64.msix") | Select-Object -First 1
   Add-AppxPackage -Path $up.FullName -ForceUpdateFromAnyVersion
   $pkg2 = Get-AppxPackage -Name $PackageName | Select-Object -First 1
   Check "package updated to $UpgradeVersion.0" ($pkg2.Version -eq "$UpgradeVersion.0") "(now $($pkg2.Version))"

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  NodeDR POS (Microsoft Store edition) — package manifest TEMPLATE.
+  ShopRetto (Microsoft Store edition) — package manifest TEMPLATE.
   build-msix.ps1 substitutes the @TOKENS@. Identity Name and Publisher come from
   Partner Center (Product management > App identity) and are NEVER invented here;
   they are supplied by the NODEDR_MSIX_IDENTITY_NAME / NODEDR_MSIX_PUBLISHER_CN
@@ -24,7 +24,7 @@
   <Identity Name="@PACKAGE_IDENTITY_NAME@" Publisher="@PARTNER_CENTER_PUBLISHER_CN@" Version="@VERSION@" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Nodedr POS</DisplayName>
+    <DisplayName>ShopRetto</DisplayName>
     <PublisherDisplayName>NODEDR INFOTECH LIMITED</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Offline-first point of sale for retail shops: billing, inventory, barcode scanning, GST-inclusive pricing and receipt printing, all on your own PC.</Description>
@@ -46,7 +46,7 @@
   <Applications>
     <Application Id="NodeDRPOS" Executable="NodeDRPOS.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Nodedr POS"
+        DisplayName="ShopRetto"
         Description="Offline-first point of sale"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png"

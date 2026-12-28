@@ -46,7 +46,7 @@ test('support report contains versions and paths but no secrets', () => {
   fs.writeFileSync(path.join(dir, 'logs', 'shell.log'), 'ok line\npassword=hunter2\n');
   const redact = makeRedactor(['nonce-nonce-nonce']);
   const rep = buildReport({ appVersion: '1.6.2', dataDir: dir, dataKind: 'package', packageFamily: 'P_x', logDir: path.join(dir, 'logs'), ports: { gateway: 1 }, state: 'error', error: { code: 'X', message: 'boom' }, redact });
-  assert.match(rep, /NodeDR POS 1\.6\.2/);
+  assert.match(rep, /ShopRetto 1\.6\.2/);
   assert.ok(rep.includes(dir));
   assert.ok(!rep.includes('hunter2'));
 });

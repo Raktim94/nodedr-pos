@@ -52,6 +52,10 @@ port_in_use() {
   fi
 }
 
+# The containers run in UTC unless told the shop's timezone.
+HOST_TZ="$(cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed 's#.*/zoneinfo/##' || true)"
+if [ -n "$HOST_TZ" ] && ! grep -q '^TZ=' .env 2>/dev/null; then echo "TZ=$HOST_TZ" >> .env; fi
+
 WANT_PORT="$(grep -m1 '^HOST_PORT=' .env 2>/dev/null | cut -d= -f2- || true)"
 WANT_PORT="${WANT_PORT:-${HOST_PORT:-1994}}"
 OWN_PORT="$(docker port nodedr-pos-frontend 3000/tcp 2>/dev/null | head -1 | sed 's/.*://' || true)"

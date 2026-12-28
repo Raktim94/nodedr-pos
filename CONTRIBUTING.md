@@ -1,6 +1,6 @@
-# Contributing to NodeDR POS
+# Contributing to ShopRetto
 
-Thanks for considering a contribution to NodeDR POS — a free, offline-first
+Thanks for considering a contribution to ShopRetto — a free, offline-first
 Point of Sale for small retail shops. This is a small, focused tool with a
 real production surface (Docker/CasaOS and a macOS app, all shipping from
 the same code), so this guide covers
@@ -32,9 +32,8 @@ participating, you agree to uphold it. Report unacceptable behavior to
 ## Maintainers & copyright
 
 See [`MAINTAINERS.md`](./MAINTAINERS.md) — Raktim Ranjit is the lead
-maintainer; project copyright is held jointly by
-[Nodedr Infotech Private Limited](https://www.nodedr.com/) and Raktim
-Ranjit. By submitting a PR, you agree your contribution is licensed under
+maintainer; project copyright is held by
+[Raktim Ranjit](https://www.raktimranjit.com/). By submitting a PR, you agree your contribution is licensed under
 the same [AGPL-3.0](./LICENSE) as the rest of the project; you retain
 copyright on your own contribution.
 

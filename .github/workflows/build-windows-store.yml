@@ -1,6 +1,6 @@
 name: Windows Store package (MSIX)
 
-# Builds the Microsoft Store edition of NodeDR POS (Electron shell + bundled
+# Builds the Microsoft Store edition of ShopRetto (Electron shell + bundled
 # Node + backend + Next.js, no Docker) and tests the INSTALLED package on a
 # clean Windows runner. Independent of the Docker / CasaOS workflows.
 # See packaging/windows-store/README.md.
@@ -77,7 +77,7 @@ jobs:
           $p = $v.Split(".")
           $up = "$($p[0]).$($p[1]).$([int]$p[2] + 1)"
           $real = -not [string]::IsNullOrEmpty($env:REAL_NAME) -and -not [string]::IsNullOrEmpty($env:REAL_PUBLISHER)
-          if ($real) { $name = $env:REAL_NAME; $pub = $env:REAL_PUBLISHER } else { $name = "NodedrPOSCITestOnly"; $pub = "CN=NodeDR-POS-CI-Test-Only"; Write-Host "::warning::Partner Center identity secrets are not available (fork/PR): building under a throwaway test identity. Do NOT upload this package." }
+          if ($real) { $name = $env:REAL_NAME; $pub = $env:REAL_PUBLISHER } else { $name = "NodedrPOSCITestOnly"; $pub = "CN=ShopRetto-CI-Test-Only"; Write-Host "::warning::Partner Center identity secrets are not available (fork/PR): building under a throwaway test identity. Do NOT upload this package." }
           "version=$v" | Out-File $env:GITHUB_OUTPUT -Append
           "upgrade=$up" | Out-File $env:GITHUB_OUTPUT -Append
           "real=$($real.ToString().ToLower())" | Out-File $env:GITHUB_OUTPUT -Append
@@ -104,7 +104,7 @@ jobs:
       - name: Install the package (no prerequisites, no command-line setup)
         shell: pwsh
         run: |
-          $msix = Get-ChildItem dist\Nodedr-POS-${{ steps.meta.outputs.version }}.0-x64.msix | Select-Object -First 1
+          $msix = Get-ChildItem dist\ShopRetto-${{ steps.meta.outputs.version }}.0-x64.msix | Select-Object -First 1
           Add-AppxPackage -Path $msix.FullName
           Get-AppxPackage -Name "${{ steps.meta.outputs.name }}" | Format-List Name, Version, PackageFamilyName, InstallLocation
 
@@ -130,7 +130,7 @@ jobs:
         run: |
           $appcert = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
           if (-not (Test-Path $appcert)) { Write-Host "::warning::appcert.exe not on this runner; run WACK on a clean VM before submitting."; exit 0 }
-          $msix = (Get-ChildItem dist\Nodedr-POS-${{ steps.meta.outputs.version }}.0-x64.msix).FullName
+          $msix = (Get-ChildItem dist\ShopRetto-${{ steps.meta.outputs.version }}.0-x64.msix).FullName
           # The e2e run removed the package; reinstall it so WACK has something to inspect.
           Add-AppxPackage -Path $msix
           & $appcert reset
@@ -146,15 +146,15 @@ jobs:
       - name: Checksums
         shell: pwsh
         run: |
-          Get-ChildItem dist\Nodedr-POS-*.msix, dist\Nodedr-POS-*.msixupload | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Tee-Object dist\SHA256SUMS.txt
+          Get-ChildItem dist\ShopRetto-*.msix, dist\ShopRetto-*.msixupload | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Tee-Object dist\SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: nodedr-pos-windows-store
           path: |
-            dist/Nodedr-POS-*.msix
-            dist/Nodedr-POS-*.msixupload
+            dist/ShopRetto-*.msix
+            dist/ShopRetto-*.msixupload
             dist/nodedr-pos-test.cer
             dist/wack-report.xml
             dist/uninstall-observation.txt

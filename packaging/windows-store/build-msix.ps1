@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Builds the NodeDR POS Microsoft Store package: Nodedr-POS-<version>-x64.msix
-  and the Partner Center upload file Nodedr-POS-<version>-x64.msixupload.
+  Builds the ShopRetto Microsoft Store package: ShopRetto-<version>-x64.msix
+  and the Partner Center upload file ShopRetto-<version>-x64.msixupload.
 
 .DESCRIPTION
   Must run on Windows x64 (native Node addons, Electron, makeappx). Does not
@@ -228,8 +228,8 @@ if (-not $Repack) {
   Step "Executable branding and hardening"
   $rcedit = Join-Path $ShellWork "node_modules\rcedit\bin\rcedit-x64.exe"
   if (Test-Path $rcedit) {
-    Run $rcedit @((Join-Path $Stage "NodeDRPOS.exe"), "--set-icon", $icoPath, "--set-version-string", "ProductName", "NodeDR POS",
-      "--set-version-string", "FileDescription", "NodeDR POS", "--set-version-string", "CompanyName", "NODEDR INFOTECH LIMITED",
+    Run $rcedit @((Join-Path $Stage "NodeDRPOS.exe"), "--set-icon", $icoPath, "--set-version-string", "ProductName", "ShopRetto",
+      "--set-version-string", "FileDescription", "ShopRetto", "--set-version-string", "CompanyName", "Raktim Ranjit",
       "--set-file-version", $PkgVersion, "--set-product-version", $PkgVersion)
     Ok "icon + version info applied"
   } else { Write-Host "    [warn] rcedit not found; exe keeps the Electron icon" -ForegroundColor Yellow }
@@ -257,7 +257,7 @@ Ok "AppxManifest.xml written"
 
 Step "Pack"
 $makeappx = Find-SdkTool "makeappx.exe"
-$MsixName = "Nodedr-POS-$PkgVersion-x64.msix"
+$MsixName = "ShopRetto-$PkgVersion-x64.msix"
 $MsixPath = Join-Path $OutPath $MsixName
 Run $makeappx @("pack", "/d", $Stage, "/p", $MsixPath, "/o")
 Ok "packed $MsixName"
@@ -268,7 +268,7 @@ if ($SelfSignForTesting) {
   $pfx = Join-Path $OutPath "nodedr-pos-test.pfx"
   $cerPath = Join-Path $OutPath "nodedr-pos-test.cer"
   if (-not (Test-Path $pfx)) {
-    $cert = New-SelfSignedCertificate -Type Custom -Subject $PublisherCn -KeyUsage DigitalSignature -FriendlyName "NodeDR POS test signing" `
+    $cert = New-SelfSignedCertificate -Type Custom -Subject $PublisherCn -KeyUsage DigitalSignature -FriendlyName "ShopRetto test signing" `
       -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
     Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString -String "nodedr-pos-test" -Force -AsPlainText) | Out-Null
     Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
@@ -278,7 +278,7 @@ if ($SelfSignForTesting) {
 }
 
 # Partner Center upload file: a zip containing the package.
-$upload = Join-Path $OutPath "Nodedr-POS-$PkgVersion-x64.msixupload"
+$upload = Join-Path $OutPath "ShopRetto-$PkgVersion-x64.msixupload"
 if (Test-Path $upload) { Remove-Item $upload -Force }
 $tmpZip = "$upload.zip"
 if (Test-Path $tmpZip) { Remove-Item $tmpZip -Force }

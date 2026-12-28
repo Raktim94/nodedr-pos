@@ -25,7 +25,7 @@ function proxy(req, res, port) {
   );
   up.on('error', () => {
     if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ error: 'The NodeDR POS service is not responding.' }));
+    res.end(JSON.stringify({ error: 'The ShopRetto service is not responding.' }));
   });
   res.on('close', () => up.destroy());
   req.pipe(up);

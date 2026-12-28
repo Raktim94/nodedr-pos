@@ -10,7 +10,7 @@ const exists = (p) => { try { return fs.statSync(p).isFile(); } catch { return f
 /** Cheap, local-disk only: the folder the earlier Store (WebView2) version used. */
 function findLegacyStore(env = process.env) {
   const dir = legacyStoreDataDir(env);
-  if (dir && exists(path.win32.join(dir, 'pos.db'))) return { kind: 'legacy-store', label: 'an earlier NodeDR POS from the Microsoft Store', path: dir };
+  if (dir && exists(path.win32.join(dir, 'pos.db'))) return { kind: 'legacy-store', label: 'an earlier ShopRetto from the Microsoft Store', path: dir };
   return null;
 }
 
@@ -34,7 +34,7 @@ async function findDockerVolumes({ timeoutMs = 4000 } = {}) {
     ]);
   };
   const hits = (await Promise.all(DOCKER_ROOTS.map(probe))).filter(Boolean);
-  return [...new Set(hits)].map((p) => ({ kind: 'docker', label: 'a Docker installation of NodeDR POS', path: p }));
+  return [...new Set(hits)].map((p) => ({ kind: 'docker', label: 'a Docker installation of ShopRetto', path: p }));
 }
 
 module.exports = { findLegacyStore, findDockerVolumes, DOCKER_VOLUME };

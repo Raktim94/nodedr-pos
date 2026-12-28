@@ -114,7 +114,7 @@ export default function OnboardingPage() {
       </div>
       <Card className="w-full max-w-lg p-8">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
-          <Image src="/logo.png" alt="nodedr-pos" width={64} height={64} className="h-16 w-16 rounded-full" priority />
+          <Image src="/logo.png" alt="ShopRetto" width={64} height={64} className="h-16 w-16 rounded-full" priority />
           <h1 className="text-xl font-semibold text-foreground">{t("onboarding.welcome")}</h1>
           <p className="text-sm text-foreground/60">{t("onboarding.subtitle")}</p>
         </div>
@@ -245,7 +245,7 @@ export default function OnboardingPage() {
           </div>
         )}
       </Card>
-      <BrandFooter />
+      <BrandFooter className="fixed bottom-4 left-4" />
     </main>
   );
 }

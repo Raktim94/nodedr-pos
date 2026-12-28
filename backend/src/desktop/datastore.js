@@ -40,7 +40,7 @@ function openDb(file, opts = {}) {
 function classifyOpenError(err) {
   const msg = String(err && err.message);
   if (err && (err.code === 'SQLITE_BUSY' || err.code === 'SQLITE_LOCKED' || /locked|busy/i.test(msg))) {
-    return fail('LOCKED', 'The database is in use by another program. Close any other NodeDR POS window and try again.');
+    return fail('LOCKED', 'The database is in use by another program. Close any other ShopRetto window and try again.');
   }
   if (err && (err.code === 'SQLITE_NOTADB' || err.code === 'SQLITE_CORRUPT' || /not a database|malformed/i.test(msg))) {
     return fail('CORRUPT', 'The database file is damaged and was left untouched.');
@@ -163,7 +163,7 @@ function prepare({ dataDir, migrationsDir, onProgress = () => {}, now = () => ne
   try {
     if (db.pragma('quick_check', { simple: true }) !== 'ok') {
       db.close();
-      return fail('CORRUPT', 'The database failed its integrity check and was left untouched. Restore a backup from the NodeDR POS menu.', { data: dataDir });
+      return fail('CORRUPT', 'The database failed its integrity check and was left untouched. Restore a backup from the ShopRetto menu.', { data: dataDir });
     }
     plan = planMigrations(db, shipped);
   } catch (err) {
@@ -173,7 +173,7 @@ function prepare({ dataDir, migrationsDir, onProgress = () => {}, now = () => ne
 
   if (plan.unknown.length) {
     db.close();
-    return fail('NEWER_DB', 'This database was created by a newer version of NodeDR POS. It was left untouched — update the app from the Microsoft Store.', { unknown: plan.unknown });
+    return fail('NEWER_DB', 'This database was created by a newer version of ShopRetto. It was left untouched — update the app from the Microsoft Store.', { unknown: plan.unknown });
   }
 
   if (plan.incomplete && plan.incomplete.length) {
@@ -262,7 +262,7 @@ function createBackup({ dataDir, destFile, appVersion = 'unknown', now = () => n
   const tmpDb = path.join(dataDir, `.backup-${process.pid}.db`);
   try {
     snapshotDb(dbPath, tmpDb, { timeout: 10000 });
-    const manifest = { format: 1, app: 'NodeDR POS', appVersion, createdAt: now().toISOString(), migrations: summarize(tmpDb).migrations };
+    const manifest = { format: 1, app: 'ShopRetto', appVersion, createdAt: now().toISOString(), migrations: summarize(tmpDb).migrations };
     const entries = {
       'manifest.json': Buffer.from(JSON.stringify(manifest, null, 2)),
       [DB_FILE]: fs.readFileSync(tmpDb),
@@ -304,7 +304,7 @@ function stageSource(source, stageDir) {
   fs.closeSync(fd);
   if (head[0] === 0x50 && head[1] === 0x4b) {
     let entries;
-    try { entries = unzipSync(new Uint8Array(fs.readFileSync(source))); } catch { return fail('BAD_BACKUP', 'That file is not a valid NodeDR POS backup.'); }
+    try { entries = unzipSync(new Uint8Array(fs.readFileSync(source))); } catch { return fail('BAD_BACKUP', 'That file is not a valid ShopRetto backup.'); }
     if (!entries[DB_FILE]) return fail('BAD_BACKUP', 'That backup does not contain a database.');
     for (const [name, data] of Object.entries(entries)) {
       if (name.endsWith('/')) continue;
@@ -317,7 +317,7 @@ function stageSource(source, stageDir) {
     }
     return { ok: true };
   }
-  if (head.toString('latin1', 0, 15) !== 'SQLite format 3') return fail('BAD_BACKUP', 'That file is not a NodeDR POS backup or database.');
+  if (head.toString('latin1', 0, 15) !== 'SQLite format 3') return fail('BAD_BACKUP', 'That file is not a ShopRetto backup or database.');
   fs.copyFileSync(source, path.join(stageDir, DB_FILE));
   ['-wal', '-shm'].forEach((s) => fs.existsSync(source + s) && fs.copyFileSync(source + s, path.join(stageDir, DB_FILE + s)));
   return { ok: true };
@@ -332,11 +332,11 @@ function inspectStage(stageDir, migrationsDir) {
     const db = openDb(file, { fileMustExist: true, readonly: true });
     try { verifyReadable(db); } finally { db.close(); }
   } catch (err) {
-    return fail('BAD_BACKUP', `That database is not a NodeDR POS database: ${err.message}`);
+    return fail('BAD_BACKUP', `That database is not a ShopRetto database: ${err.message}`);
   }
   const known = new Set(listMigrations(migrationsDir).map((m) => m.name));
   const unknown = summary.migrations.filter((m) => !known.has(m));
-  if (unknown.length) return fail('NEWER_DB', 'That data was created by a newer version of NodeDR POS than this one. Update the app first.', { unknown });
+  if (unknown.length) return fail('NEWER_DB', 'That data was created by a newer version of ShopRetto than this one. Update the app first.', { unknown });
   return { ok: true, summary };
 }
 

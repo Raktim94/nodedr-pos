@@ -43,7 +43,7 @@ curl -X POST ${origin}/api/external/bills \
       <p className="mt-3 text-sm font-medium">MCP</p>
       <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-muted p-3 text-xs leading-relaxed">{`# Remote (Streamable HTTP):  POST ${origin}/mcp   (Authorization: Bearer nk_live_…)
 # Local desktop client (stdio), run on the POS machine:
-{ "mcpServers": { "nodedr-pos": {
+{ "mcpServers": { "shopretto": {
     "command": "node", "args": ["backend/src/mcp/stdio.js"],
     "env": { "NODEDR_API_KEY": "nk_live_…", "DATABASE_URL": "file:./data/pos.db" } } } }`}</pre>
       <p className="mt-2 text-xs text-foreground-muted">{t("settings.integrations.toolsHint")}</p>

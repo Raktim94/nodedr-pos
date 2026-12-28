@@ -1,6 +1,6 @@
-# NodeDR POS on CasaOS / ZimaOS
+# ShopRetto on CasaOS / ZimaOS
 
-This directory holds the app store manifest and assets that let NodeDR POS
+This directory holds the app store manifest and assets that let ShopRetto
 install as a one-click app on [CasaOS](https://casaos.io) and
 [ZimaOS](https://zimaspace.com) (ZimaOS uses the identical `x-casaos`
 compose schema).
@@ -44,7 +44,7 @@ convention CasaOS's own backup/restore UI expects for every other app.
 
 ## Why two containers, and why USB device access
 
-NodeDR POS is a two-container app (`backend` + `frontend`), same as the
+ShopRetto is a two-container app (`backend` + `frontend`), same as the
 plain [`docker-compose.yml`](../docker-compose.yml) at the repo root — see
 [Architecture](../README.md#architecture) for why. The manifest declares
 `main: frontend` since that's the browsable service; CasaOS uses this to
@@ -89,7 +89,7 @@ is a deliberate, separate step — not done as part of preparing this
 manifest, since it's a one-way action against someone else's public repo.
 When you're ready:
 
-1. Fork `IceWhaleTech/CasaOS-AppStore` and add a new `Apps/NodeDR-POS/`
+1. Fork `IceWhaleTech/CasaOS-AppStore` and add a new `Apps/ShopRetto/`
    directory containing this directory's `docker-compose.yml`, `icon.png`,
    `thumbnail.png`, and the `screenshot-*.png` files.
 2. Update the `icon:`, `thumbnail:`, and `screenshot_link:` URLs in the
@@ -97,7 +97,7 @@ When you're ready:
    of this one, following the same jsdelivr CDN pattern every other app in
    that store uses:
    ```
-   https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/NodeDR-POS/icon.png
+   https://cdn.jsdelivr.net/gh/IceWhaleTech/CasaOS-AppStore@main/Apps/ShopRetto/icon.png
    ```
 3. Open the PR against `IceWhaleTech/CasaOS-AppStore`. Their own
    `CONTRIBUTING.md` documents the current review checklist — re-check it
@@ -133,4 +133,4 @@ docker rm -f nodedr-pos-frontend nodedr-pos-backend nodedr-pos-updater
 docker network rm nodedr-pos_nodedr-pos
 ```
 
-Then install NodeDR POS again from the app store.
+Then install ShopRetto again from the app store.

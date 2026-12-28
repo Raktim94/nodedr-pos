@@ -373,7 +373,7 @@ export default function PosPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap gap-3 items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{t("pos.title")}</h1>
           <p className="flex items-center gap-1.5 text-sm text-foreground/60">
@@ -381,7 +381,7 @@ export default function PosPage() {
             {t("pos.subtitle")}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" onClick={() => setDisplayLinkOpen(true)}>
             <Monitor className="h-4 w-4" aria-hidden="true" />
             {t("pos.customerDisplay")}

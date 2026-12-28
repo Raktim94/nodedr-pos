@@ -2,19 +2,25 @@
 
 import { useTranslation } from "@/components/I18nProvider";
 
+const LOGO_MASK = "url(/raktim-ranjit.png) left center / contain no-repeat";
+
+/** Maker's logo, drawn as a mask so it follows the text colour in light and dark themes. */
 export function BrandFooter({ className }: { className?: string }) {
   const { t } = useTranslation();
   return (
-    <p className={`text-center text-[11px] leading-tight text-foreground/40 ${className ?? ""}`}>
-      {t("brand.developedBy")}{" "}
-      <a
-        href="https://www.nodedr.com/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="font-medium text-foreground/60 hover:text-brand hover:underline"
-      >
-        NodeDR Infotech Private Limited
-      </a>
-    </p>
+    <a
+      href="https://www.raktimranjit.com/"
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`flex flex-col items-start gap-1 text-foreground/60 hover:text-brand ${className ?? ""}`}
+    >
+      <span className="text-[10px] leading-none">{t("brand.developedBy")}</span>
+      <span
+        role="img"
+        aria-label="Raktim Ranjit"
+        className="inline-block h-9 bg-current"
+        style={{ aspectRatio: "1140 / 377", WebkitMask: LOGO_MASK, mask: LOGO_MASK }}
+      />
+    </a>
   );
 }

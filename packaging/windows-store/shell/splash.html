@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NodeDR POS</title>
+<title>ShopRetto</title>
 <style>
   :root { color-scheme: light dark; --bg:#f4f8f5; --fg:#14281d; --muted:#5c7266; --brand:#1f6b43; --card:#ffffff; --line:#d6e3da; --err:#a12a2a; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0f1a14; --fg:#e6f0e9; --muted:#9bb3a4; --brand:#4fb883; --card:#16241c; --line:#27392f; --err:#ff8f8f; } }
@@ -33,13 +33,13 @@
 <body>
 <main>
   <svg class="logo" viewBox="0 0 72 72" aria-hidden="true"><rect width="72" height="72" rx="16" fill="#1f6b43"/><path d="M20 24h32M20 36h32M20 48h20" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
-  <h1>NodeDR POS</h1>
+  <h1>ShopRetto</h1>
   <div id="loading" role="status" aria-live="polite">
     <div class="bar" aria-hidden="true"><i></i></div>
     <p id="msg">Starting…</p>
   </div>
   <section id="error" class="card" role="alert" hidden>
-    <h2 id="etitle">NodeDR POS could not start</h2>
+    <h2 id="etitle">ShopRetto could not start</h2>
     <p id="emsg"></p>
     <p class="hint" id="epath"></p>
     <div class="row" id="eactions"></div>
@@ -59,7 +59,7 @@
     }
     if (s.kind === 'error') {
       $('loading').hidden = true; $('error').hidden = false;
-      $('etitle').textContent = s.title || 'NodeDR POS could not start';
+      $('etitle').textContent = s.title || 'ShopRetto could not start';
       $('emsg').textContent = s.message || '';
       $('epath').textContent = s.detail || '';
       const box = $('eactions'); box.textContent = '';

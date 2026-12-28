@@ -54,7 +54,7 @@ $env:NODEDR_MSIX_PUBLISHER_CN  = "<... > Publisher>"
 pwsh packaging\windows-store\build-msix.ps1 -SelfSignForTesting   # -Version 1.6.3 to override
 ```
 
-Outputs in `dist\`: `Nodedr-POS-<v>.0-x64.msix` (local install, signed with a throwaway certificate) and `Nodedr-POS-<v>.0-x64.msixupload` (**upload this to Partner Center**; Microsoft re-signs it, no private certificate is involved). The version is `backend/package.json` + `.0`; it must be higher than the version live in Partner Center, and the identity must not change, otherwise Store updates will not target the existing listing.
+Outputs in `dist\`: `ShopRetto-<v>.0-x64.msix` (local install, signed with a throwaway certificate) and `ShopRetto-<v>.0-x64.msixupload` (**upload this to Partner Center**; Microsoft re-signs it, no private certificate is involved). The version is `backend/package.json` + `.0`; it must be higher than the version live in Partner Center, and the identity must not change, otherwise Store updates will not target the existing listing.
 
 CI (`.github/workflows/build-windows-store.yml`) uses the `NODEDR_MSIX_IDENTITY_NAME` / `NODEDR_MSIX_PUBLISHER_CN` repository secrets. Without them (forks) it builds under a throwaway identity that must never be uploaded.
 

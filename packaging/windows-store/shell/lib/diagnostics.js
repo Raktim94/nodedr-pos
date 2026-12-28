@@ -16,7 +16,7 @@ function buildReport({ appVersion, electronVersion, dataDir, dataKind, packageFa
   const db = path.join(dataDir, 'pos.db');
   const backups = (() => { try { return fs.readdirSync(path.join(dataDir, 'backups')).length; } catch { return 0; } })();
   const lines = [
-    `NodeDR POS ${appVersion} (Microsoft Store edition)`,
+    `ShopRetto ${appVersion} (Microsoft Store edition)`,
     `Time: ${new Date().toISOString()}`,
     `Windows: ${os.type()} ${os.release()} ${os.arch()}`,
     `Electron: ${electronVersion || 'n/a'}`,

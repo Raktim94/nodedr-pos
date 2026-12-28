@@ -19,6 +19,8 @@ if [ "$1" = configure ]; then
     cat "$tmp" > "$ENVF"; rm -f "$tmp"
   fi
   chmod 0600 "$ENVF"
+  # The containers run in UTC unless told the shop's timezone.
+  if ! grep -q '^TZ=' "$ENVF" && [ -s /etc/timezone ]; then echo "TZ=$(cat /etc/timezone)" >> "$ENVF"; fi
   systemctl daemon-reload >/dev/null 2>&1 || true
   systemctl enable nodedr-pos.service >/dev/null 2>&1 || true
   if [ -d /run/systemd/system ]; then
@@ -26,6 +28,6 @@ if [ "$1" = configure ]; then
     systemctl restart nodedr-pos.service >/dev/null 2>&1 || \
       echo "nodedr-pos: could not start yet; check Docker, then run: sudo systemctl start nodedr-pos" >&2
   fi
-  echo "NodeDR POS is installed. Open http://localhost:1994 (first start pulls the images and can take a few minutes)."
+  echo "ShopRetto is installed. Open http://localhost:1994 (first start pulls the images and can take a few minutes)."
 fi
 exit 0

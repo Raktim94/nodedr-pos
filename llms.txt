@@ -1,6 +1,6 @@
-# NodeDR POS
+# ShopRetto
 
-> Self-hosted retail point-of-sale by NodeDR: barcode checkout, inventory, returns, customer credit, configurable currencies and GST. A scoped REST API and MCP endpoint let an online store read SKU-linked stock and send click-and-collect orders or bills. Requires the shop to run its own instance.
+> Self-hosted retail point-of-sale by Raktim Ranjit: barcode checkout, inventory, returns, customer credit, configurable currencies and GST. A scoped REST API and MCP endpoint let an online store read SKU-linked stock and send click-and-collect orders or bills. Requires the shop to run its own instance.
 
 ## Integrate
 - [AI integration prompt](https://github.com/Raktim94/nodedr-pos/blob/master/prompts/AI_INTEGRATION_PROMPT.md)
@@ -10,4 +10,4 @@
 ## Product
 - [Product site](https://pos.nodedr.com/)
 - [Repository](https://github.com/Raktim94/nodedr-pos)
-- [NodeDR AI integration catalog](https://www.nodedr.com/ai-integrations)
+- [More from Raktim Ranjit](https://www.raktimranjit.com/)

@@ -1,6 +1,6 @@
-# NodeDR POS for Windows (Microsoft Store edition)
+# ShopRetto for Windows (Microsoft Store edition)
 
-Install **Nodedr POS** from the Microsoft Store, open it from the Start menu, and it runs in its own window. Nothing else to install: no Docker, Node.js, database, browser setup, PowerShell or ports. It works offline.
+Install **ShopRetto** from the Microsoft Store, open it from the Start menu, and it runs in its own window. Nothing else to install: no Docker, Node.js, database, browser setup, PowerShell or ports. It works offline.
 
 ## Store edition vs Docker / self-hosted
 
@@ -59,14 +59,14 @@ Importing never changes your Docker installation: it only reads from it.
 
 Staff sign-ins, products, customers, invoices and settings come across. Everyone has to sign in again once.
 
-If you used an earlier Store version of NodeDR POS, the app offers to import its data the first time it starts. The old files are left where they are.
+If you used an earlier Store version of ShopRetto, the app offers to import its data the first time it starts. The old files are left where they are.
 
 ## If it does not start
 
 The window shows what went wrong and offers **Try again**, **Copy support report**, **Open logs folder**, and for a damaged database **Restore from a backup…**. The support report contains versions, paths and recent log lines. It never contains passwords, cookies or business data.
 
 Common causes:
-- *"The database is in use"*: another NodeDR POS window is open (check Task Manager), or security software is scanning the file. Close it and try again.
+- *"The database is in use"*: another ShopRetto window is open (check Task Manager), or security software is scanning the file. Close it and try again.
 - *"This data is from a newer version"*: update the app from the Store; the database is untouched.
 - *Port conflicts*: the app picks a free local port automatically and never connects to anything it did not start.
 

@@ -1,4 +1,4 @@
-// NodeDR POS — Microsoft Store desktop shell.
+// ShopRetto — Microsoft Store desktop shell.
 //
 // Opens the existing POS (Next.js frontend + Node/Express/SQLite backend) in a
 // normal desktop window. Everything runs locally and offline, bound to
@@ -26,7 +26,7 @@ const { findLegacyStore, findDockerVolumes } = require('./lib/candidates');
 const { buildReport } = require('./lib/diagnostics');
 const settings = require('./lib/settings');
 
-const APP_NAME = 'NodeDR POS';
+const APP_NAME = 'ShopRetto';
 const PREFERRED_PORTS = [19940, 19941, 19942, 19943, 19944, 19945, 19946, 19947, 19948, 19949];
 const SPLASH = path.join(__dirname, 'splash.html');
 const SITE = 'https://pos.nodedr.com';
@@ -173,7 +173,7 @@ async function onChildExit(name, info) {
   while (restarts.length && now - restarts[0] > 60000) restarts.shift();
   if (restarts.length > 3) {
     await stopChildren();
-    return showError({ title: 'NodeDR POS stopped unexpectedly', message: `The ${name} service keeps stopping.`, code: 'CHILD_CRASH_LOOP' });
+    return showError({ title: 'ShopRetto stopped unexpectedly', message: `The ${name} service keeps stopping.`, code: 'CHILD_CRASH_LOOP' });
   }
   log.info(`restarting ${name}`);
   if (name === 'backend') backend = launchBackend(ports.backend);
@@ -186,7 +186,7 @@ async function startServices() {
   for (let attempt = 1; attempt <= 3; attempt++) {
     ports.backend = await freeLoopbackPort();
     ports.frontend = await freeLoopbackPort();
-    progress('Starting NodeDR POS…');
+    progress('Starting ShopRetto…');
     backend = launchBackend(ports.backend);
     frontend = launchFrontend(ports.frontend, ports.backend);
     const b = await waitUntil(async () => {
@@ -246,7 +246,7 @@ async function offerLegacyImport() {
   if (!insp.ok) { log.warn(`legacy data found but not importable: ${insp.code}`); return; }
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', title: APP_NAME, noLink: true, defaultId: 0, cancelId: 1,
-    message: 'Found your data from an earlier version of NodeDR POS.',
+    message: 'Found your data from an earlier version of ShopRetto.',
     detail: `${describe(insp.summary)}\n\nImport it now? The original files are not changed or deleted.`,
     buttons: ['Import my data', 'Start with a new database'],
   });
@@ -266,7 +266,7 @@ async function boot({ fromImport = false } = {}) {
   try {
     if (!win) return;
     if (!win.webContents.getURL().startsWith('file:')) { const ready = pageReady(); await win.loadFile(SPLASH); await ready; }
-    progress('Starting NodeDR POS…');
+    progress('Starting ShopRetto…');
 
     if (!gateway) {
       gateway = createGateway({ getBackendPort: () => ports.backend, getFrontendPort: () => ports.frontend, nonce: NONCE });
@@ -283,7 +283,7 @@ async function boot({ fromImport = false } = {}) {
     if (prep.state === 'migrated') log.info(`database upgraded; pre-migration backup: ${prep.backup}`);
 
     const started = await startServices();
-    if (!started.ok) return await showError({ title: 'NodeDR POS could not start', message: started.message, code: 'START_FAILED' });
+    if (!started.ok) return await showError({ title: 'ShopRetto could not start', message: started.message, code: 'START_FAILED' });
 
     state = 'ready';
     await win.loadURL(origin());
@@ -291,7 +291,7 @@ async function boot({ fromImport = false } = {}) {
     log.info(`READY ${origin()} (backend ${ports.backend}, frontend ${ports.frontend})`);
   } catch (err) {
     await stopChildren();
-    await showError({ title: 'NodeDR POS could not start', message: String(err.message || err), code: err.code || 'BOOT_FAILED' });
+    await showError({ title: 'ShopRetto could not start', message: String(err.message || err), code: err.code || 'BOOT_FAILED' });
   } finally {
     booting = false;
   }
@@ -312,14 +312,14 @@ const report = () => buildReport({
 async function doBackup() {
   const stampDate = new Date().toISOString().slice(0, 10);
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
-    title: 'Back up NodeDR POS data', defaultPath: path.join(app.getPath('documents'), `NodeDR POS backup ${stampDate}.zip`),
-    filters: [{ name: 'NodeDR POS backup', extensions: ['zip'] }],
+    title: 'Back up ShopRetto data', defaultPath: path.join(app.getPath('documents'), `ShopRetto backup ${stampDate}.zip`),
+    filters: [{ name: 'ShopRetto backup', extensions: ['zip'] }],
   });
   if (canceled || !filePath) return;
   const r = await tool(['backup', '--dest', filePath]);
   if (r.ok) {
     shell.showItemInFolder(filePath);
-    await dialog.showMessageBox(win, { type: 'info', title: APP_NAME, message: 'Backup saved.', detail: `${filePath}\n\nKeep a copy somewhere safe. Uninstalling NodeDR POS from Windows deletes the data stored on this PC, so back up first.` });
+    await dialog.showMessageBox(win, { type: 'info', title: APP_NAME, message: 'Backup saved.', detail: `${filePath}\n\nKeep a copy somewhere safe. Uninstalling ShopRetto from Windows deletes the data stored on this PC, so back up first.` });
   } else {
     await dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: 'The backup could not be saved.', detail: r.message });
   }
@@ -330,8 +330,8 @@ async function runImport(source, { replace }) {
   if (!insp.ok) return dialog.showMessageBox(win, { type: 'error', title: APP_NAME, message: 'That data cannot be used.', detail: insp.message });
   const { response } = await dialog.showMessageBox(win, {
     type: 'warning', title: APP_NAME, noLink: true, defaultId: 1, cancelId: 1,
-    message: replace ? 'Replace the data in NodeDR POS with this?' : 'Import this data?',
-    detail: `${describe(insp.summary)}\n\n${replace ? `This replaces everything currently in NodeDR POS. A safety copy of the current data is kept in:\n${path.join(DATA_DIR, 'backups')}\n\n` : ''}The source files are not changed.`,
+    message: replace ? 'Replace the data in ShopRetto with this?' : 'Import this data?',
+    detail: `${describe(insp.summary)}\n\n${replace ? `This replaces everything currently in ShopRetto. A safety copy of the current data is kept in:\n${path.join(DATA_DIR, 'backups')}\n\n` : ''}The source files are not changed.`,
     buttons: [replace ? 'Replace current data' : 'Import', 'Cancel'],
   });
   if (response !== 0) return;
@@ -359,7 +359,7 @@ async function chooseAndImportInner() {
     type: 'question', title: APP_NAME, noLink: true, defaultId: 0, cancelId: 3,
     message: 'Import or restore data',
     detail: 'Choose where the data comes from. Your current data is backed up before anything is replaced.',
-    buttons: ['A NodeDR POS backup (.zip) or database file…', 'Find my Docker installation', 'A data folder…', 'Cancel'],
+    buttons: ['A ShopRetto backup (.zip) or database file…', 'Find my Docker installation', 'A data folder…', 'Cancel'],
   });
   if (response === 3) return;
   if (response === 0) {
@@ -425,7 +425,7 @@ function buildMenu() {
       { label: 'Diagnostics…', click: () => showDiagnostics() },
       { label: 'Copy support report', click: () => clipboard.writeText(report()) },
       { type: 'separator' },
-      { label: 'NodeDR POS website', click: () => shell.openExternal(SITE) },
+      { label: 'ShopRetto website', click: () => shell.openExternal(SITE) },
     ] },
   ]));
 }

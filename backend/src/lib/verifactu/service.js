@@ -1,4 +1,4 @@
-// Spain VERI*FACTU for NODEDR POS: builds the append-only, hash-chained fiscal record for every sale and every
+// Spain VERI*FACTU for SHOPRETTO: builds the append-only, hash-chained fiscal record for every sale and every
 // return inside the same database transaction, and reports the records to AEAT in the background. Implemented,
 // not certified: see docs/verifactu.md for what remains (the producer's Declaracion Responsable and a run
 // against AEAT's pre-production portal).
@@ -19,7 +19,7 @@ const cents = (n) => Math.round((Number(n) + Number.EPSILON) * 100);
 function producer() {
   const get = (k, d) => (process.env[k] || '').trim() || d;
   return {
-    name: get('VERIFACTU_PRODUCER_NAME', 'NODEDR INFOTECH PRIVATE LIMITED'),
+    name: get('VERIFACTU_PRODUCER_NAME', 'RAKTIM RANJIT'),
     country: get('VERIFACTU_PRODUCER_COUNTRY', 'IN'),
     idType: get('VERIFACTU_PRODUCER_ID_TYPE', '04'),
     id: get('VERIFACTU_PRODUCER_ID', ''),
@@ -35,7 +35,7 @@ function systemInfo(installationNumber) {
     producerCountry: p.country,
     producerIdType: p.idType,
     producerId: p.id,
-    systemName: 'NODEDR POS',
+    systemName: 'SHOPRETTO',
     systemId: p.systemId,
     version: p.version,
     installationNumber,

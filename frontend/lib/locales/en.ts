@@ -30,7 +30,7 @@ export const en = {
   "shell.lowStockAlerts": "{count} low-stock alerts",
   "shell.primaryNav": "Primary",
 
-  "login.title": "Sign in to nodedr-pos",
+  "login.title": "Sign in to ShopRetto",
   "login.email": "Email",
   "login.password": "Password",
   "login.signingIn": "Signing in...",
@@ -39,7 +39,7 @@ export const en = {
   "login.passwordRequired": "Password is required",
   "login.failed": "Login failed",
 
-  "onboarding.welcome": "Welcome to nodedr-pos",
+  "onboarding.welcome": "Welcome to ShopRetto",
   "onboarding.subtitle": "Let's set up your shop.",
   "onboarding.progress": "Onboarding progress",
   "onboarding.step.account": "Account",
@@ -952,7 +952,7 @@ export const en = {
   "settings.updates.updatingHint": "This takes about a minute. Your data is not touched. Please don't close this page or switch off the machine.",
   "settings.updates.available": "Version {version} is available.",
   "settings.updates.updateNow": "Update now",
-  "settings.updates.updateHint": "Downloads the latest version and restarts NodeDR POS (about a minute). Do this when no sale is in progress.",
+  "settings.updates.updateHint": "Downloads the latest version and restarts ShopRetto (about a minute). Do this when no sale is in progress.",
   "settings.updates.cantUpdate": "This install can't update itself. Update it the way you installed it — see the",
   "settings.updates.releasesPage": "releases page",
   "settings.updates.unchanged": "The update finished without a new version — you're already on the latest.",
@@ -962,7 +962,7 @@ export const en = {
   "settings.updates.lastChecked": "Last checked {time}",
   "settings.updates.checking": "Checking for updates…",
   "settings.updates.checkFailed": "Could not check for updates",
-  "settings.updates.confirmUpdate": "update NodeDR POS",
+  "settings.updates.confirmUpdate": "update ShopRetto",
 
   "settings.online.storesTitle": "WooCommerce, Shopify & other stores",
   "settings.online.storesDesc1": "Orders arrive by signed webhook and become pickup/delivery orders; stock changes here are pushed back to the store. Products are matched by ",
@@ -1260,7 +1260,7 @@ export const en = {
   "quickstart.windowsNote": "Run in PowerShell. Installs Docker Desktop via winget if it's missing — if Windows needs a restart to enable WSL2, restart and run the same command again.",
   "quickstart.osAria": "Operating system",
   "quickstart.copyCommand": "Copy command",
-  "quickstart.desc": "One command, checks for Docker and installs it if it's missing, then installs and starts nodedr-pos. ",
+  "quickstart.desc": "One command, checks for Docker and installs it if it's missing, then installs and starts ShopRetto. ",
   "quickstart.readScript": "Read the script before running it",
 
   "reportsCharts.dailyRevenueAria": "Daily revenue, {count} days",
@@ -1303,7 +1303,7 @@ export const en = {
   "theme.toggle": "Toggle light/dark mode",
 
   "updateBanner.availableLabel": "Update available:",
-  "updateBanner.ready": " NodeDR POS {version} is ready (you have {current}).",
+  "updateBanner.ready": " ShopRetto {version} is ready (you have {current}).",
   "updateBanner.updateNow": "Update now",
   "updateBanner.view": "View",
   "updateBanner.dismissAria": "Dismiss update notice",

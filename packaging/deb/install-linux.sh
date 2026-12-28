@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# One-command install of NodeDR POS on Ubuntu or Debian (amd64 or arm64).
+# One-command install of ShopRetto on Ubuntu or Debian (amd64 or arm64).
 #
 #   curl -fsSL https://pos.nodedr.com/install-linux.sh | sudo bash
 #
 # Downloads the .deb for the latest release from GitHub, checks its SHA-256, makes sure Docker and Docker Compose
-# are present, and installs the package with apt. The package starts NodeDR POS under systemd (it runs in Docker)
+# are present, and installs the package with apt. The package starts ShopRetto under systemd (it runs in Docker)
 # and it is then available at http://localhost:1994.
 # Pin a version:  curl -fsSL https://pos.nodedr.com/install-linux.sh | sudo NODEDR_POS_VERSION=X.Y.Z bash
 # Read it first:  curl -fsSL https://pos.nodedr.com/install-linux.sh | less
@@ -62,7 +62,7 @@ else
   VERSION="${VERSION#v}"
   FILE="${PKG}_${VERSION}_${ARCH}.deb"
   BASE="https://github.com/$REPO/releases/download/v${VERSION}"
-  say "Downloading NodeDR POS $VERSION ($ARCH)"
+  say "Downloading ShopRetto $VERSION ($ARCH)"
   curl -fSL --retry 3 -o "$WORK/$FILE" "$BASE/$FILE" || die "Could not download $BASE/$FILE"
   curl -fsSL -o "$WORK/$FILE.sha256" "$BASE/$FILE.sha256" || die "Could not download the checksum file."
 fi
