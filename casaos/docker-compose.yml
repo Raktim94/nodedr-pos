@@ -2,7 +2,7 @@ name: nodedr-pos
 
 services:
   backend:
-    image: ghcr.io/raktim94/nodedr-pos-backend:1.7.0
+    image: ghcr.io/raktim94/nodedr-pos-backend:1.8.0
     container_name: nodedr-pos-backend
     hostname: nodedr-pos-backend
     restart: unless-stopped
@@ -53,7 +53,7 @@ services:
             en_US: USB passthrough for optional direct-USB thermal receipt printing. Safe to leave as-is with no printer attached.
 
   frontend:
-    image: ghcr.io/raktim94/nodedr-pos-frontend:1.7.0
+    image: ghcr.io/raktim94/nodedr-pos-frontend:1.8.0
     container_name: nodedr-pos-frontend
     hostname: nodedr-pos-frontend
     restart: unless-stopped
@@ -78,7 +78,7 @@ services:
   # ShopRetto images above and recreates those two containers (nothing else).
   # Needs the Docker socket to do that; data in /DATA/AppData is untouched.
   updater:
-    image: ghcr.io/raktim94/nodedr-pos-updater:1.7.0
+    image: ghcr.io/raktim94/nodedr-pos-updater:1.8.0
     container_name: nodedr-pos-updater
     hostname: nodedr-pos-updater
     restart: unless-stopped
@@ -152,10 +152,15 @@ x-casaos:
   index: /
   scheme: http
   port_map: "1994"
-  version: "1.7.0"
+  version: "1.8.0"
   update_at: "2026-11-22"
   release_notes:
     en_US: |-
+      1.8.0 (2026-12-28):
+      NodeDR POS is now ShopRetto, with a new logo. Refunds are capped at what was paid, unpaid balances are cancelled
+      before cash is returned, the shift drawer and reports include every return, the checkout total stays on screen,
+      and a repeated checkout no longer creates a second bill.
+
       1.7.0 (2026-11-22):
       - Security: signing in is now limited per account as well as per address;
         changing or resetting a password signs that account out everywhere else;

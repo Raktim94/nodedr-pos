@@ -36,7 +36,7 @@ jobs:
         run: |
           VERSION="${INPUT_VERSION#v}"
           [ -z "$VERSION" ] || [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must look like 1.2.3"; exit 1; }
-          [ -n "$VERSION" ] || VERSION="1.7.0"
+          [ -n "$VERSION" ] || VERSION="1.8.0"
           packaging/deb/build.sh "$VERSION"
           for f in dist/*.deb; do dpkg-deb -I "$f" | head -12; done
       - name: Scripts parse
