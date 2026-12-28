@@ -39,9 +39,9 @@ Choose the option that matches your device:
   [`scripts/quickstart.ps1`](scripts/quickstart.ps1) before running it.
 
 For a manual Docker Compose setup, see the [installation
-guide](README.md#installation). For a public server, put HTTPS in front of the
+guide](README.md#install). For a public server, put HTTPS in front of the
 app before exposing it to the internet; see [where to run
-it](README.md#where-to-run-it).
+it](docs/DEVELOPMENT.md#where-to-run-it).
 
 ## 2. Create your shop
 

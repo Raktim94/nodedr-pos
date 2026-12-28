@@ -1,0 +1,69 @@
+# What changed
+
+Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
+
+## What's new in 1.7
+
+- **Security hardening** — sign-in is limited per account as well as per address; changing or
+  resetting a password signs that account out everywhere else; staff without the Reports or
+  Inventory right no longer see what stock cost you; returns, VERI\*FACTU settings and
+  exchange rates ask for your password; repeated lines on one bill can no longer slip past
+  stock checks; CSV exports cannot carry spreadsheet formulas; Excel imports refuse oversized
+  files. Libraries with known vulnerabilities were updated.
+- **English and Spanish interface** with a language switch.
+- **Fixed** physical barcode scanners at POS Checkout; a card-terminal payment can pay for
+  only one bill.
+- Set `TRUST_PROXY_HOPS` if Caddy or a tunnel sits in front of the app.
+
+## What's new in 1.6
+
+- **Spain VERI\*FACTU (implemented, not certified)** — every sale becomes a simplified
+  invoice in a tamper-evident, hash-chained log; returns become corrective invoices;
+  receipts print the AEAT QR code (native on 80 mm thermal paper); records are reported to
+  the tax agency with your own certificate. Off by default and invisible outside Spain. It
+  has not been run against the live AEAT portal and no *Declaración Responsable* has been
+  issued, so it is **not** claimed compliant. Details and limits:
+  [docs/verifactu.md](verifactu.md).
+
+## What's new in 1.5
+
+- **Find products online** — Inventory → *Find online* searches free community
+  databases (Open Food / Beauty / Products Facts) by name or barcode. Results are
+  validated (barcode check digit, junk names, wrong-code records) and shown with
+  warnings (only the barcode or search text leaves your server, never shop data);
+  *Review & add* opens the normal form pre-filled. Scanning an unknown
+  barcode in Inventory does this automatically. In any product form, *Check online*
+  compares the barcode with the online record and lets you replace the name,
+  category or photo field by field. Nothing is saved until you press Save.
+- **Product photos** — add a photo (file or phone camera) when registering or
+  editing a product; shown in the inventory list.
+- **Customer display on any device** — open the link from POS → *Customer display*
+  on a phone, tablet or second PC on the same network; it follows the till live,
+  including the UPI payment QR. See [Customer display](HARDWARE.md#customer-display-phone-tablet-or-second-screen).
+  A chime (and a spoken amount for UPI/card) confirms each completed sale.
+- **Online orders** — billing follows who took the money: orders *paid on the
+  website* are handed over without a POS bill; *pay-at-pickup* orders are billed
+  in the POS at hand-over (the cashier can override). **Connect your own website**
+  through the API — see [docs/CUSTOM_STORE.md](CUSTOM_STORE.md).
+- **Purchasing** — edit/delete suppliers, create purchase orders by hand, cancel
+  orders.
+- **Smarter installs** — `install.sh` picks a free port if 1994 is taken, and the
+  CasaOS README explains the "ports in use" orphan-container fix.
+
+Update an existing install from **Settings → Updates → Update now** (see
+[Updating](GUIDE.md#updating)).
+
+## What's new in 1.2
+
+optional IMEI / serial-number tracking with warranty lookup (off by default, captured at sale) · bulk product import (CSV/XLSX) ·
+an e-commerce **REST API + MCP server** that can take bills, reserve click-and-collect
+orders and check warranty · A4 tax-invoice PDFs with your authorised signature and a
+UPI QR · UPI QR / multi-currency / card-terminal payments · profit, category and
+hourly-sales reports with GSTR-1 exports · suppliers & purchase orders · shifts and
+granular staff permissions · online-orders board for e-commerce orders, customer loyalty page ·
+WooCommerce/Shopify order sync · optional self-hosted multi-branch sync · an
+optional desktop tray helper · a redesigned light forest-green UI.
+
+Per-item status (what is verified and what still needs real hardware or accounts):
+[docs/ROADMAP.md](ROADMAP.md). API and MCP reference: [docs/API.md](API.md).
+Security review: [docs/SECURITY-AUDIT.md](SECURITY-AUDIT.md).

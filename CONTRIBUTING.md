@@ -15,7 +15,6 @@ process for issues/PRs.
 - [Project structure](#project-structure)
 - [Conventions that are not optional](#conventions-that-are-not-optional)
 - [Working on hardware features](#working-on-hardware-features)
-- [Working on the native installers](#working-on-the-native-installers)
 - [Making a change](#making-a-change)
 - [Commit messages](#commit-messages)
 - [Opening a pull request](#opening-a-pull-request)
@@ -69,8 +68,8 @@ cd nodedr-pos
 ./install.sh
 ```
 
-See the README's [Quick start](./README.md#quick-start) for what this
-does step by step, and [Updating](./README.md#updating) for the
+See the README's [Quick start](./docs/DEVELOPMENT.md#quick-start) for what this
+does step by step, and [Updating](./docs/GUIDE.md#updating) for the
 rebuild-after-pull-changes loop while you iterate.
 
 ### Option B — local dev, no Docker (faster iteration)
@@ -180,7 +179,7 @@ read the relevant section before changing either:
 - **Direct-USB ESC/POS printing** ([`backend/src/lib/escposUsb.js`](backend/src/lib/escposUsb.js)) —
   tries the kernel `usblp` character device first, libusb second. This is
   Linux-only and needs the `/dev/bus/usb` mount + `device_cgroup_rules` in
-  `docker-compose.yml` — see [Direct-USB printer setup](./README.md#direct-usb-escpos-printer-setup)
+  `docker-compose.yml` — see [Direct-USB printer setup](./docs/HARDWARE.md#direct-usb-escpos-printer-setup)
   for the full explanation of why, including why the backend container
   runs as root (it's required, not an oversight — don't "fix" it by
   adding a `USER` line).
@@ -243,7 +242,7 @@ Open an issue with:
 - For a printing bug: which transport (browser Print, Download PDF,
   Print via USB), printer model, and `lsusb` / `dmesg | grep usblp`
   output if it's a direct-USB issue (see
-  [Troubleshooting](./README.md#troubleshooting-linux-till)).
+  [Troubleshooting](./docs/HARDWARE.md#troubleshooting-linux-till)).
 
 Money-correctness bugs (a total that doesn't match line items, a return
 that refunds more than was paid, a due/loyalty balance that drifts) are

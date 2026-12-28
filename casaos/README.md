@@ -46,14 +46,14 @@ convention CasaOS's own backup/restore UI expects for every other app.
 
 ShopRetto is a two-container app (`backend` + `frontend`), same as the
 plain [`docker-compose.yml`](../docker-compose.yml) at the repo root — see
-[Architecture](../README.md#architecture) for why. The manifest declares
+[Architecture](../docs/DEVELOPMENT.md#architecture) for why. The manifest declares
 `main: frontend` since that's the browsable service; CasaOS uses this to
 know which container's port to open when you click the app.
 
 The backend's `/dev/bus/usb` bind mount and `device_cgroup_rules` are for
 **optional** direct-USB thermal receipt printing (see
-[Barcode scanner](../README.md#barcode-scanner) and
-[Printing & receipts](../README.md#printing--receipts) in the main README).
+[Barcode scanner](../docs/HARDWARE.md#barcode-scanner) and
+[Printing & receipts](../docs/HARDWARE.md#printing--receipts) in the main README).
 Nothing breaks if no printer is attached — receipts just print via the
 browser dialog or download as a PDF instead. The cgroup rules are scoped to
 exactly the two USB device majors printing needs (`189` usbfs, `180`
