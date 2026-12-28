@@ -29,7 +29,7 @@ const settings = require('./lib/settings');
 const APP_NAME = 'ShopRetto';
 const PREFERRED_PORTS = [19940, 19941, 19942, 19943, 19944, 19945, 19946, 19947, 19948, 19949];
 const SPLASH = path.join(__dirname, 'splash.html');
-const SITE = 'https://pos.nodedr.com';
+const SITE = 'https://shopretto.nodedr.com';
 
 // ---- paths -----------------------------------------------------------------
 const where = resolveDataDir();

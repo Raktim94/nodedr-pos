@@ -24,7 +24,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Install from the website, as a visitor would
-        run: curl -fsSL https://pos.nodedr.com/install-linux.sh | sudo bash
+        run: curl -fsSL https://shopretto.nodedr.com/install-linux.sh | sudo bash
       - name: Wait for the app to answer
         run: |
           for _ in $(seq 1 120); do

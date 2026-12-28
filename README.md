@@ -10,7 +10,7 @@
 [![Offline-first](https://img.shields.io/badge/offline--first-yes-success)](#)
 [![CasaOS / ZimaOS](https://img.shields.io/badge/CasaOS%20%2F%20ZimaOS-one--click%20app-1F6FEB)](casaos/README.md)
 
-**[Try ShopRetto](https://pos.nodedr.com/)** · **[Case study](https://www.raktimranjit.com/projects/nodedr-pos)** · **[Maintainer: Raktim Ranjit](https://www.raktimranjit.com/)**
+**[Try ShopRetto](https://shopretto.nodedr.com/)** · **[Case study](https://www.raktimranjit.com/projects/nodedr-pos)** · **[Maintainer: Raktim Ranjit](https://www.raktimranjit.com/)**
 
 <p align="center">
   <img src="docs/assets/hero-animated.svg" alt="ShopRetto: animated overview with an illustrative sample screen" width="100%">
@@ -54,7 +54,7 @@ machine:
 | I have… | Best option | Needs |
 | --- | --- | --- |
 | 🖥️ **Windows 10 or 11** | [**Microsoft Store app**](https://apps.microsoft.com/store/detail/9N4D0GW2XZ37?cid=DevShareMCLPCS) | nothing else |
-| 🐧 **Ubuntu 24.04 / Debian 12+** (amd64, arm64) | [**One-line installer or .deb**](https://pos.nodedr.com/) — `curl -fsSL https://pos.nodedr.com/install-linux.sh \| sudo bash` | nothing else (sets up Docker) |
+| 🐧 **Ubuntu 24.04 / Debian 12+** (amd64, arm64) | [**One-line installer or .deb**](https://shopretto.nodedr.com/) — `curl -fsSL https://shopretto.nodedr.com/install-linux.sh \| sudo bash` | nothing else (sets up Docker) |
 | 🐳 **Docker host, NAS or VPS** | [**One-command Docker Compose install**](#one-click-install) | Docker |
 | 🏠 **CasaOS / ZimaOS box** | [**CasaOS app**](casaos/README.md) | nothing else |
 

@@ -1,6 +1,6 @@
 [Unit]
 Description=ShopRetto (Docker Compose)
-Documentation=https://pos.nodedr.com/docs
+Documentation=https://shopretto.nodedr.com/docs
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target

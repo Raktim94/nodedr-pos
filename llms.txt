@@ -8,6 +8,6 @@
 - [Custom online store guide](https://github.com/Raktim94/shopretto/blob/master/docs/CUSTOM_STORE.md)
 
 ## Product
-- [Product site](https://pos.nodedr.com/)
+- [Product site](https://shopretto.nodedr.com/)
 - [Repository](https://github.com/Raktim94/shopretto)
 - [More from Raktim Ranjit](https://www.raktimranjit.com/)
