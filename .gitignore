@@ -5,3 +5,6 @@
 # (an 80MB+ binary in git history bloats every future clone forever).
 /dist/
 /packaging/dist/
+
+# Dependencies
+node_modules/
