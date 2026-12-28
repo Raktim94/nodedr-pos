@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Badge, EmptyState, PageHeader } from "@/components/ui/Bits";
 import { Modal } from "@/components/ui/Modal";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { api, describeApiError } from "@/lib/api";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { useShopSettings } from "@/hooks/useShopSettings";
@@ -34,6 +35,7 @@ export default function PurchasingPage() {
   const [receiving, setReceiving] = useState<number | null>(null);
   const [supplierDialog, setSupplierDialog] = useState<Supplier | "new" | null>(null);
   const [poDialog, setPoDialog] = useState(false);
+  const confirm = useConfirm();
 
   const { data: reorder = [] } = useQuery({ queryKey: queryKeys.reorder, queryFn: () => api.get<ReorderGroup[]>("/purchasing/reorder") });
   const { data: orders = [] } = useQuery({ queryKey: queryKeys.pos, queryFn: () => api.get<PO[]>("/purchasing/orders") });
@@ -93,7 +95,7 @@ export default function PurchasingPage() {
                   <td className="p-3"><div className="flex justify-end gap-1.5">
                     <a href={`/api/purchasing/orders/${o.id}/pdf`} download><Button variant="ghost" aria-label={t("purchasing.downloadPdf", { number: o.number })}><FileDown className="h-4 w-4" aria-hidden="true" /></Button></a>
                     {o.status === "DRAFT" && <Button variant="secondary" onClick={() => setStatus.mutate({ id: o.id, status: "SENT" })}><Send className="h-4 w-4" aria-hidden="true" /> {t("purchasing.markSent")}</Button>}
-                    {(o.status === "DRAFT" || o.status === "SENT") && <Button variant="ghost" aria-label={t("purchasing.cancelAria", { number: o.number })} title={t("purchasing.cancelOrder")} onClick={() => { if (window.confirm(t("purchasing.confirmCancel", { number: o.number }))) setStatus.mutate({ id: o.id, status: "CANCELLED" }); }}><X className="h-4 w-4" aria-hidden="true" /></Button>}
+                    {(o.status === "DRAFT" || o.status === "SENT") && <Button variant="ghost" aria-label={t("purchasing.cancelAria", { number: o.number })} title={t("purchasing.cancelOrder")} onClick={async () => { if (await confirm.ask({ title: t("purchasing.cancelOrder"), message: t("purchasing.confirmCancel", { number: o.number }), confirmLabel: t("purchasing.cancelOrder"), cancelLabel: t("customers.cancel"), destructive: true })) setStatus.mutate({ id: o.id, status: "CANCELLED" }); }}><X className="h-4 w-4" aria-hidden="true" /></Button>}
                     {(o.status === "DRAFT" || o.status === "SENT") && <Button onClick={() => setReceiving(o.id)}><PackageCheck className="h-4 w-4" aria-hidden="true" /> {t("purchasing.receive")}</Button>}
                   </div></td>
                 </tr>
@@ -123,6 +125,7 @@ export default function PurchasingPage() {
       {supplierDialog && <SupplierDialog supplier={supplierDialog === "new" ? undefined : supplierDialog} onClose={() => setSupplierDialog(null)} />}
       {poDialog && <NewPoDialog suppliers={suppliers} onCreated={() => setTab("orders")} onClose={() => setPoDialog(false)} />}
       {receiving != null && <ReceiveDialog id={receiving} onClose={() => setReceiving(null)} />}
+      {confirm.dialog}
     </div>
   );
 }
@@ -143,6 +146,11 @@ function SupplierDialog({ supplier, onClose }: { supplier?: Supplier; onClose: (
     onSuccess: () => { show(t("purchasing.supplierDeleted"), "success"); done(); },
     onError: (e) => show(describeApiError(e, t("purchasing.deleteFailed")), "error"),
   });
+  const confirm = useConfirm();
+  // While the delete confirmation is up, show only it: a second Modal stacked
+  // on this one would fight over Escape and the focus trap.
+  if (confirm.open) return confirm.dialog;
+
   return (
     <Modal title={supplier ? t("purchasing.editSupplier") : t("purchasing.addSupplierTitle")} onClose={onClose} size="sm">
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
@@ -154,7 +162,7 @@ function SupplierDialog({ supplier, onClose }: { supplier?: Supplier; onClose: (
         <Field label={t("purchasing.notes")} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
         <Button type="submit" disabled={save.isPending || !f.name.trim()}>{supplier ? t("purchasing.saveChanges") : t("purchasing.saveSupplier")}</Button>
         {supplier && (
-          <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => { if (window.confirm(t("purchasing.confirmDeleteSupplier", { name: supplier.name }))) remove.mutate(); }}>
+          <Button type="button" variant="ghost" disabled={remove.isPending} onClick={async () => { if (await confirm.ask({ title: t("purchasing.deleteSupplier"), message: t("purchasing.confirmDeleteSupplier", { name: supplier.name }), confirmLabel: t("purchasing.deleteSupplier"), cancelLabel: t("customers.cancel"), destructive: true })) remove.mutate(); }}>
             <Trash2 className="h-4 w-4" aria-hidden="true" /> {t("purchasing.deleteSupplier")}
           </Button>
         )}
