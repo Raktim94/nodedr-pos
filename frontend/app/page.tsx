@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   twitter: { title, description },
 };
 
-const GITHUB_URL = "https://github.com/Raktim94/nodedr-pos";
+const GITHUB_URL = "https://github.com/Raktim94/shopretto";
 
 const FEATURES = [
   {

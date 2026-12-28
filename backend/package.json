@@ -7,7 +7,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Raktim94/nodedr-pos.git"
+    "url": "https://github.com/Raktim94/shopretto.git"
   },
   "main": "src/server.js",
   "type": "commonjs",

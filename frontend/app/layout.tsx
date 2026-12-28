@@ -48,7 +48,7 @@ const structuredData = {
   applicationCategory: "BusinessApplication",
   operatingSystem: "Windows, Linux, Docker",
   description,
-  url: "https://github.com/Raktim94/nodedr-pos",
+  url: "https://github.com/Raktim94/shopretto",
   offers: {
     "@type": "Offer",
     price: "0",

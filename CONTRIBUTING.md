@@ -64,7 +64,7 @@ way to run two terminals for local dev without Docker.
 ### Option A — Docker (matches production)
 
 ```bash
-git clone https://github.com/Raktim94/nodedr-pos.git
+git clone https://github.com/Raktim94/shopretto.git nodedr-pos
 cd nodedr-pos
 ./install.sh
 ```
@@ -262,6 +262,6 @@ transport) can go straight to a feature-request issue or a PR.
 
 ## Questions & discussion
 
-Use [GitHub Discussions](https://github.com/Raktim94/nodedr-pos/discussions)
+Use [GitHub Discussions](https://github.com/Raktim94/shopretto/discussions)
 for "how do I…" and general chat. Use Issues for concrete bugs and
 feature requests.

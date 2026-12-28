@@ -108,12 +108,12 @@ x-casaos:
   author: Raktim Ranjit
   developer: Raktim94
   category: Finance
-  icon: https://cdn.jsdelivr.net/gh/Raktim94/nodedr-pos@master/casaos/icon.png
-  thumbnail: https://cdn.jsdelivr.net/gh/Raktim94/nodedr-pos@master/casaos/thumbnail.png
+  icon: https://cdn.jsdelivr.net/gh/Raktim94/shopretto@master/casaos/icon.png
+  thumbnail: https://cdn.jsdelivr.net/gh/Raktim94/shopretto@master/casaos/thumbnail.png
   screenshot_link:
-    - https://cdn.jsdelivr.net/gh/Raktim94/nodedr-pos@master/casaos/screenshot-1.png
-    - https://cdn.jsdelivr.net/gh/Raktim94/nodedr-pos@master/casaos/screenshot-2.png
-    - https://cdn.jsdelivr.net/gh/Raktim94/nodedr-pos@master/casaos/screenshot-3.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/shopretto@master/casaos/screenshot-1.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/shopretto@master/casaos/screenshot-2.png
+    - https://cdn.jsdelivr.net/gh/Raktim94/shopretto@master/casaos/screenshot-3.png
   title:
     en_US: ShopRetto
   tagline:
@@ -230,6 +230,6 @@ x-casaos:
       GST-inclusive billing, loyalty points, customer dues, and returns with
       store credit.
   website: "https://www.raktimranjit.com/"
-  repo: "https://github.com/Raktim94/nodedr-pos"
-  support: "https://github.com/Raktim94/nodedr-pos/issues"
-  docs: "https://github.com/Raktim94/nodedr-pos#readme"
+  repo: "https://github.com/Raktim94/shopretto"
+  support: "https://github.com/Raktim94/shopretto/issues"
+  docs: "https://github.com/Raktim94/shopretto#readme"
