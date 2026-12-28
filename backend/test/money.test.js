@@ -101,6 +101,8 @@ test('CSV export includes the whole end date', async () => {
   const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const csv = (await admin.get(`/api/invoices/export.csv?from=${day}&to=${day}`)).data.toString();
   assert.ok(csv.split('\r\n').length > 1, csv);
+  const stamp = csv.split('\r\n')[1].split(',')[1].replace(/"/g, '');
+  assert.ok(stamp.startsWith(`${day} `), `export time is in shop time, got ${stamp}`);
 });
 
 test('a cashier without the reports right cannot read sales totals or export them', async () => {

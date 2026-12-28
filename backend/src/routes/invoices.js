@@ -80,6 +80,8 @@ function localDateKey(d) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
+const localDateTime = (d) => `${localDateKey(d)} ${new Date(d).toTimeString().slice(0, 8)}`;
+
 // GET /api/invoices/analytics — feeds the dashboard charts: revenue trend
 // over the last 14 days, top-selling products, and payment method mix.
 router.get('/analytics', requirePerm('reports'), async (req, res) => {
@@ -174,7 +176,7 @@ router.get('/export.csv', requirePerm('reports'), async (req, res) => {
   ];
   const rows = invoices.map((inv) => [
     inv.invoiceNumber,
-    new Date(inv.createdAt).toISOString(),
+    localDateTime(inv.createdAt), // shop time, the same clock the from/to filter uses
     inv.customerName,
     inv.customerPhone || '',
     inv.paymentMethod,
