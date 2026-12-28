@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 flex w-[232px] flex-col border-r border-border-subtle bg-surface transition-transform duration-300 ease-[var(--ease-out)] lg:static lg:z-auto lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 flex w-[232px] flex-col border-r border-border-subtle bg-surface transition-transform duration-300 ease-[var(--ease-out)] lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0",
           navOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -167,7 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </span>
           <span className="truncate font-semibold tracking-tight text-foreground">{shop?.shopName || "nodedr-pos"}</span>
         </div>
-        <nav className="flex-1 space-y-1 px-3 py-4">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {visibleItems.map((item) => {
             const active = pathname.startsWith(item.href);
             const Icon = item.icon;
@@ -218,7 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col">
         {/* Utility top bar (desktop) */}
         <header className="hidden items-center gap-4 border-b border-border-subtle bg-surface/80 px-6 py-3 backdrop-blur-md lg:flex">
           <Link
@@ -304,7 +304,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <UpdateBanner isAdmin={isAdmin(me)} />
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 overflow-y-auto bg-background p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1440px] flex-1 bg-background p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">{children}</main>
 
         {/* Compact bottom navigation on phones/tablets — 44px+ touch targets. */}
         <nav aria-label={t("shell.primaryNav")} className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] lg:hidden">

@@ -45,3 +45,12 @@ export function settleBill(i: SettleInput) {
 
   return { creditUse, netBill, payable, grossRefund, tenderedCash, amountAppliedToGoods, duePaidFinal, changeDue, refundValue, collectTotal, shortNow };
 }
+
+/** Part of the queued returns that cancels unpaid bills instead of being paid out. Mirrors backend collectReturns. */
+export function dueSetoff(lines: { invoiceId: number; refundAmount: number; billUnpaid: number }[], customerDue: number): number {
+  const bills = new Map<number, { refund: number; unpaid: number }>();
+  for (const l of lines) bills.set(l.invoiceId, { refund: (bills.get(l.invoiceId)?.refund ?? 0) + l.refundAmount, unpaid: l.billUnpaid });
+  let left = customerDue;
+  for (const b of bills.values()) left = round2(left - Math.max(0, Math.min(b.refund, b.unpaid, left)));
+  return round2(customerDue - left);
+}

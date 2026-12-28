@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { useSettleDue } from "@/hooks/useCustomers";
+import { paymentMethodKey } from "@/lib/enumLabels";
 import { useTranslation } from "@/components/I18nProvider";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
@@ -13,6 +14,7 @@ import type { Customer } from "@/lib/types";
 
 export function SettleDueModal({ customer, sym, onClose }: { customer: Customer; sym: string; onClose: () => void }) {
   const [amount, setAmount] = useState(String(customer.totalDue));
+  const [method, setMethod] = useState<"CASH" | "UPI" | "CARD">("CASH");
   const settleDue = useSettleDue();
   const { show } = useToast();
   const { t } = useTranslation();
@@ -25,7 +27,7 @@ export function SettleDueModal({ customer, sym, onClose }: { customer: Customer;
       return;
     }
     try {
-      await settleDue.mutateAsync({ id: customer.id, amount: n });
+      await settleDue.mutateAsync({ id: customer.id, amount: n, method });
       show(t("settleDue.recorded", { name: customer.name }), "success");
       onClose();
     } catch (err) {
@@ -68,6 +70,15 @@ export function SettleDueModal({ customer, sym, onClose }: { customer: Customer;
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
+          <label className="flex flex-col gap-1 text-sm font-medium text-foreground">
+            {t("settleDue.method")}
+            <select value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "UPI" | "CARD")} className="rounded-lg border border-border bg-surface px-3 py-2.5 text-sm">
+              {(["CASH", "UPI", "CARD"] as const).map((m) => {
+                const key = paymentMethodKey(m);
+                return <option key={m} value={m}>{key ? t(key) : m}</option>;
+              })}
+            </select>
+          </label>
           <div className="flex justify-end gap-3">
             <Button type="button" variant="secondary" onClick={onClose}>
               {t("settleDue.cancel")}

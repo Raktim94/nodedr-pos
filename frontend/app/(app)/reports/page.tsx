@@ -25,7 +25,7 @@ export default function ReportsPage() {
   const money = (n: number) => formatMoney(n, sym);
   const [days, setDays] = useState(30);
   const [cmp, setCmp] = useState<"day" | "week" | "month">("week");
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; });
   const { data, isLoading, error } = useOverview(days);
   const { data: compare } = useCompare(cmp);
 

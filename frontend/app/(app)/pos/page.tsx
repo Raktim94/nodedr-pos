@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, Minus, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX } from "lucide-react";
@@ -32,7 +32,7 @@ import { ShareActions } from "@/components/pos/ShareActions";
 import { paymentMethodKey } from "@/lib/enumLabels";
 import type { CartItem, Customer, Invoice, PaymentMethod, Product } from "@/lib/types";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { settleBill } from "@/lib/settle";
+import { settleBill, dueSetoff } from "@/lib/settle";
 import { queryKeys } from "@/lib/queryKeys";
 
 const FRACTIONAL_UNITS = ["KGS", "GMS", "LTR", "MLT", "MTR", "CMS", "SQM", "CBM"];
@@ -64,6 +64,8 @@ export default function PosPage() {
   useEffect(() => setSoundOn(paymentSoundEnabled()), []);
   const [amountPaid, setAmountPaid] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  // Not crypto.randomUUID: it does not exist on plain-HTTP LAN addresses.
+  const attempt = useRef({ signature: "", ref: "" });
   const [completedSale, setCompletedSale] = useState<{ id: number; invoiceNumber: string; totalAmount: number } | null>(
     null
   );
@@ -94,14 +96,15 @@ export default function PosPage() {
   );
 
   // Old due the cashier is folding into this bill (capped at what's owed).
-  const dueToClear = customer ? Math.min(Math.max(0, Number(duePaid) || 0), customer.totalDue) : 0;
-
-  // Returns queued on this bill and their refund value.
   const returnTotal = round2(returnLines.reduce((s, l) => s + l.refundAmount, 0));
+  // Returned goods from an unpaid bill cancel what is still owed first.
+  const unpaidCancelled = customer ? dueSetoff(returnLines, customer.totalDue) : 0;
+  const returnOffset = round2(returnTotal - unpaidCancelled);
+  const dueToClear = customer ? Math.min(Math.max(0, Number(duePaid) || 0), round2(customer.totalDue - unpaidCancelled)) : 0;
   const creditAvail = customer?.creditBalance ?? 0;
   const { creditUse, duePaidFinal, changeDue, refundValue, collectTotal, shortNow } = settleBill({
     saleTotal: quote.total,
-    returnTotal,
+    returnTotal: returnOffset,
     creditAvail,
     useCredit,
     dueToClear,
@@ -205,6 +208,7 @@ export default function PosPage() {
     setGstin("");
     setPayCurrency("");
     setTerminalPaymentId(null);
+    attempt.current = { signature: "", ref: "" };
   };
 
   // A bill is submittable if it sells something, returns something, or
@@ -231,8 +235,13 @@ export default function PosPage() {
         )
       );
 
+      // Same bill retried (lost reply, double tap) keeps its key, so it is billed once.
+      const signature = JSON.stringify([cart.map((i) => [i.product.id, i.quantity, i.serials]), returnsPayload, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear]);
+      if (attempt.current.signature !== signature) attempt.current = { signature, ref: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` };
+
       const submitCheckout = (confirmPassword?: string) =>
         api.post<Invoice>("/invoices", {
+          clientRef: attempt.current.ref,
           customerName,
           customerPhone,
           items: cart.map((item) => ({ productId: item.product.id, quantity: item.quantity, ...(item.serials?.length ? { serials: item.serials } : {}) })),
@@ -621,7 +630,8 @@ export default function PosPage() {
           )}
         </Card>
 
-        <div className="flex flex-col gap-4">
+        {/* `contents` on phones lets the total card stick to the bottom for the whole page. */}
+        <div className="flex flex-col gap-4 max-lg:contents">
           <Card className="flex flex-col gap-3 p-5">
             <h2 className="text-base font-semibold text-foreground">{t("pos.customer")}</h2>
             <div className="flex items-end gap-2">
@@ -812,7 +822,7 @@ export default function PosPage() {
             )}
           </Card>
 
-          <Card className="flex flex-col gap-2 p-5">
+          <Card className="sticky bottom-14 z-10 flex flex-col gap-2 p-4 shadow-2xl lg:bottom-0">
             {(() => {
               const adjusted = returnTotal > 0 || creditUse > 0 || dueToClear > 0;
               return (
@@ -821,7 +831,8 @@ export default function PosPage() {
                   {!adjusted && quote.discountAmount > 0 && <Row label={t("pos.discount")} value={`- ${money(quote.discountAmount)}`} />}
                   {!adjusted && shop?.gstEnabled && quote.taxAmount > 0 && <Row label={t("pos.gstIncluded")} value={money(quote.taxAmount)} />}
                   {!adjusted && quote.loyaltyDiscount > 0 && <Row label={t("pos.loyalty")} value={`- ${money(quote.loyaltyDiscount)}`} />}
-                  {returnTotal > 0 && <Row label={t("pos.returns")} value={`- ${money(returnTotal)}`} />}
+                  {returnTotal > 0 && <Row label={t("pos.returns")} value={`- ${money(returnOffset)}`} />}
+                  {unpaidCancelled > 0 && <Row label={t("pos.unpaidCancelled")} value={money(unpaidCancelled)} />}
                   {creditUse > 0 && <Row label={t("pos.storeCreditUsed")} value={`- ${money(creditUse)}`} />}
                   {/* Show what will ACTUALLY clear given the tender so far
                       (duePaidFinal), not the intended amount (dueToClear) —

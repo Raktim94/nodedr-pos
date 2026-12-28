@@ -17,6 +17,7 @@ services:
       # cwd (/app, this container's WORKDIR). A relative "../data/pos.db"
       # silently resolved to /data/pos.db — OUTSIDE the mounted volume below
       # — so every container recreation wiped the database with no error.
+      TZ: "${TZ:-UTC}" # the shop's timezone decides where "today" starts
       DATABASE_URL: "file:/app/data/pos.db"
       PORT: "4000"
       # Both default to the local/offline setup and need no host changes.

@@ -429,6 +429,8 @@ export const es: Record<TranslationKey, string> = {
   "pos.subtotal": "Subtotal",
   "pos.gstIncluded": "GST (incluido)",
   "pos.loyalty": "Fidelidad",
+  "pos.unpaidCancelled": "Deuda pendiente anulada",
+  "settleDue.method": "Pagado con",
   "pos.returns": "Devoluciones",
   "pos.storeCreditUsed": "Crédito en tienda usado",
   "pos.dueNeedsFull": "Deuda a saldar (requiere pago completo)",

@@ -4,6 +4,7 @@ services:
     container_name: nodedr-pos-backend
     restart: unless-stopped
     environment:
+      TZ: "${TZ:-UTC}" # the shop's timezone decides where "today" starts
       DATABASE_URL: "file:/app/data/pos.db"
       PORT: "4000"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-http://localhost:1994}"

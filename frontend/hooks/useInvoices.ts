@@ -24,8 +24,9 @@ export function useInvoices(search = "") {
   });
 }
 
-export function useSalesSummary() {
+export function useSalesSummary(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["invoices", "summary"],
     queryFn: () => api.get<SalesSummary>("/invoices/summary"),
     refetchInterval: 30_000,
@@ -40,8 +41,9 @@ export function useInvoice(id: number | null) {
   });
 }
 
-export function useSalesAnalytics() {
+export function useSalesAnalytics(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["invoices", "analytics"],
     queryFn: () => api.get<SalesAnalytics>("/invoices/analytics"),
     refetchInterval: 60_000,

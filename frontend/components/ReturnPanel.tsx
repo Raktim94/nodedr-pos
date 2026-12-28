@@ -21,6 +21,8 @@ export interface ReturnDraftLine {
   maxQuantity: number;
   unitPaid: number;
   refundAmount: number;
+  /** Still unpaid on that bill: a return cancels this before paying anything out. */
+  billUnpaid: number;
 }
 
 type Row = { invoiceItemId: number; productId: number; name: string; returnable: number; unitPaid: number; qty: number; refund: string };
@@ -43,6 +45,7 @@ export function ReturnPanel({ sym, drafted, onAdd, onInvoiceFound }: Props) {
   const [loading, setLoading] = useState(false);
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const [unpaid, setUnpaid] = useState(0);
 
   async function lookup() {
     const q = query.trim();
@@ -67,14 +70,17 @@ export function ReturnPanel({ sym, drafted, onAdd, onInvoiceFound }: Props) {
       // Also subtract anything already queued in this checkout for the same line.
       for (const d of drafted) if (d.invoiceId === inv.id) returnedByItem.set(d.invoiceItemId, (returnedByItem.get(d.invoiceItemId) || 0) + d.quantity);
 
+      const lineValue = full.items.reduce((s, it) => s + it.total, 0);
+      const paidFraction = lineValue > 0 ? Math.min(1, full.totalAmount / lineValue) : 0;
       const next: Row[] = full.items
         .map((it) => {
           const returnable = it.quantity - (returnedByItem.get(it.id) || 0);
-          return { invoiceItemId: it.id, productId: it.productId, name: it.name, returnable, unitPaid: it.total / it.quantity, qty: 0, refund: "" };
+          return { invoiceItemId: it.id, productId: it.productId, name: it.name, returnable, unitPaid: (it.total / it.quantity) * paidFraction, qty: 0, refund: "" };
         })
         .filter((r) => r.returnable > 0);
       if (next.length === 0) show(t("return.allReturned"), "info");
       setInvoice(full);
+      setUnpaid(round2(Math.max(0, full.dueAmount - past.reduce((s, r) => s + r.dueAdjusted, 0))));
       setRows(next);
       onInvoiceFound?.({ customerPhone: full.customerPhone, customerName: full.customerName });
     } catch (err) {
@@ -109,6 +115,7 @@ export function ReturnPanel({ sym, drafted, onAdd, onInvoiceFound }: Props) {
         maxQuantity: r.returnable,
         unitPaid: r.unitPaid,
         refundAmount: round2(Math.min(Number(r.refund) || 0, r.unitPaid * r.qty)),
+        billUnpaid: unpaid,
       }));
     if (lines.length === 0) {
       show(t("return.setQtyFirst"), "error");

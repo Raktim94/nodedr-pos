@@ -114,11 +114,14 @@ function InvoiceDrawer({ id, sym, onClose }: { id: number; sym: string; onClose:
     if (!invoice) return { count: 0, amount: 0 };
     let count = 0;
     let amount = 0;
+    // Same rule as the server: value paid with loyalty points is not refunded.
+    const lineValue = invoice.items.reduce((s, it) => s + it.total, 0);
+    const paidFraction = lineValue > 0 ? Math.min(1, invoice.totalAmount / lineValue) : 0;
     for (const it of invoice.items) {
       const qty = returnQty[it.id] || 0;
       if (qty > 0) {
         count += qty;
-        amount += (it.total / it.quantity) * qty;
+        amount += (it.total / it.quantity) * qty * paidFraction;
       }
     }
     return { count, amount: Math.round((amount + Number.EPSILON) * 100) / 100 };
@@ -135,7 +138,8 @@ function InvoiceDrawer({ id, sym, onClose }: { id: number; sym: string; onClose:
       );
       if (!done) return;
       setReturnQty({});
-      show(t("sales.returned", { count: returnPreview.count, amount: money(returnPreview.amount) }), "success");
+      const cancelled = done.dueAdjusted > 0 ? ` · ${t("pos.unpaidCancelled")}: ${money(done.dueAdjusted)}` : "";
+      show(t("sales.returned", { count: returnPreview.count, amount: money(done.totalRefund - done.dueAdjusted) }) + cancelled, "success");
     } catch (err) {
       show(err instanceof ApiError ? err.message : t("sales.returnFailed"), "error");
     }

@@ -427,6 +427,8 @@ export const en = {
   "pos.subtotal": "Subtotal",
   "pos.gstIncluded": "GST (included)",
   "pos.loyalty": "Loyalty",
+  "pos.unpaidCancelled": "Unpaid amount cancelled",
+  "settleDue.method": "Paid by",
   "pos.returns": "Returns",
   "pos.storeCreditUsed": "Store credit used",
   "pos.dueNeedsFull": "Due to clear (needs full payment)",

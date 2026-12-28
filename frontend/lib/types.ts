@@ -190,6 +190,7 @@ export interface ReturnRecord {
   invoiceId: number;
   customerId: number | null;
   totalRefund: number;
+  dueAdjusted: number;
   refundMethod: RefundMethod;
   note: string | null;
   createdAt: string;

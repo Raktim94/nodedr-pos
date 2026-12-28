@@ -32,9 +32,11 @@ export default function DashboardPage() {
   const { data: me } = useMe();
   const { data: shop } = useShopSettings();
   const { data: lowStock } = useLowStock();
-  const { data: summary } = useSalesSummary();
+  // Sales totals need the reports right; cashiers without it get the operational cards only.
+  const seesSales = can(me, "reports");
+  const { data: summary } = useSalesSummary(seesSales);
   const { data: invoices } = useInvoices();
-  const { data: analytics } = useSalesAnalytics();
+  const { data: analytics } = useSalesAnalytics(seesSales);
   const { data: dueSummary } = useDueSummary();
   const { data: topDue } = useTopDueCustomers(5);
   const wantsOrders = can(me, "orders");
@@ -69,16 +71,18 @@ export default function DashboardPage() {
       <PageHeader
         title={`${t(greetingKey)}${me ? `, ${me.name.split(" ")[0]}` : ""}`}
         subtitle={t("dashboard.subtitle")}
-        actions={<a href="/api/invoices/export.csv" download><Button variant="secondary" type="button"><Download className="h-4 w-4" aria-hidden="true" /> {t("dashboard.salesCsv")}</Button></a>}
+        actions={seesSales && <a href="/api/invoices/export.csv" download><Button variant="secondary" type="button"><Download className="h-4 w-4" aria-hidden="true" /> {t("dashboard.salesCsv")}</Button></a>}
       />
 
       {/* Bento: short KPI tiles, a larger chart, a ring, then lists. */}
       <div className="grid grid-cols-12 gap-4">
-        <Kpi i={0} span="col-span-6 lg:col-span-3" accent icon={TrendingUp} label={t("dashboard.todaysRevenue")} value={money(summary?.todaysRevenue ?? 0)} sub={revDelta != null && <span className="text-white/80">{revDelta >= 0 ? "▲" : "▼"} {Math.abs(revDelta)}% {t("dashboard.vsYesterday")}</span>} />
-        <Kpi i={1} span="col-span-6 lg:col-span-3" icon={ShoppingBag} label={t("dashboard.todaysBills")} value={String(summary?.todaysCount ?? 0)} sub={salesDelta != null && <Delta value={salesDelta} />} />
+        {seesSales && <Kpi i={0} span="col-span-6 lg:col-span-3" accent icon={TrendingUp} label={t("dashboard.todaysRevenue")} value={money(summary?.todaysRevenue ?? 0)} sub={revDelta != null && <span className="text-white/80">{revDelta >= 0 ? "▲" : "▼"} {Math.abs(revDelta)}% {t("dashboard.vsYesterday")}</span>} />}
+        {seesSales && <Kpi i={1} span="col-span-6 lg:col-span-3" icon={ShoppingBag} label={t("dashboard.todaysBills")} value={String(summary?.todaysCount ?? 0)} sub={salesDelta != null && <Delta value={salesDelta} />} />}
         <Kpi i={2} span="col-span-6 lg:col-span-3" icon={AlertTriangle} label={t("dashboard.lowStock")} value={String(lowStock?.products.length ?? 0)} tone={lowStock?.products.length ? "warn" : undefined} sub={<Link href="/inventory" className="underline-offset-2 hover:underline">{t("dashboard.reviewStock")}</Link>} />
         <Kpi i={3} span="col-span-6 lg:col-span-3" icon={CircleDollarSign} label={t("dashboard.customerDues")} value={money(dueSummary?.totalDue ?? 0)} tone={dueSummary?.totalDue ? "bad" : undefined} sub={t("dashboard.customersCount", { count: dueSummary?.customersWithDue ?? 0 })} />
 
+        {seesSales && (
+          <>
         <section className="rise card-surface col-span-12 p-5 lg:col-span-8" style={{ "--i": 4 } as React.CSSProperties}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-[0.95rem] font-semibold tracking-tight">{t("dashboard.revenueLast14")}</h2>
@@ -111,6 +115,8 @@ export default function DashboardPage() {
             </div>
           </section>
         </div>
+          </>
+        )}
 
         <ListCard i={6} span="lg:col-span-4" title={t("dashboard.lowInventory")} href="/inventory" empty={t("dashboard.allAbove", { threshold: lowStock?.threshold ?? 5 })} rows={(lowStock?.products ?? []).slice(0, 6).map((p) => ({ k: p.id, a: p.name, b: p.barcode, end: <Badge tone="warn">{t("dashboard.left", { count: Math.round(p.stock * 1000) / 1000 })}</Badge> }))} />
         {wantsOrders ? (
@@ -121,7 +127,7 @@ export default function DashboardPage() {
         <ListCard i={8} span="lg:col-span-4" title={t("dashboard.customersWithDues")} href="/customers" empty={t("dashboard.noDues")} rows={(topDue ?? []).map((c) => ({ k: c.id, a: c.name, b: c.phone, end: <Badge tone="bad">{money(c.totalDue)}</Badge> }))} />
       </div>
 
-      <div className="mt-4"><SalesCharts sym={sym} /></div>
+      {seesSales && <div className="mt-4"><SalesCharts sym={sym} /></div>}
     </div>
   );
 }
