@@ -27,7 +27,7 @@
     <DisplayName>ShopRetto</DisplayName>
     <PublisherDisplayName>NODEDR INFOTECH LIMITED</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <Description>Offline-first point of sale for retail shops: billing, inventory, barcode scanning, GST-inclusive pricing and receipt printing, all on your own PC.</Description>
+    <Description>Offline-first point of sale for retail shops: billing, inventory, barcode scanning, GST, VAT and sales tax, split payments and receipt printing, all on your own PC.</Description>
   </Properties>
 
   <Resources>
