@@ -1,3 +1,6 @@
+// Before anything reads the clock.
+require('./lib/shopTime').apply();
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');

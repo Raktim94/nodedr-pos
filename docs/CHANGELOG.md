@@ -2,6 +2,15 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
+## What's new in 1.9.1
+
+- **Fixed** a card payment for the bill alone also clearing the customer's old due.
+- **Shop time zone:** choose it under Settings → Company (new shops get it at setup), so days start at your
+  midnight on Docker and CasaOS too.
+- **Fixed** best sellers and payment mix on the dashboard ignoring returns.
+- **Fixed** line totals being cut off at checkout on phones.
+- Docker images now run on Node.js 26.
+
 ## What's new in 1.9
 
 - **Settings → Hardware** sets up each till's own receipt printer, label printer and scale.

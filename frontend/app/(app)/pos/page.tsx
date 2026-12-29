@@ -582,8 +582,8 @@ export default function PosPage() {
                   <tr className="text-xs uppercase text-foreground/50">
                     <th className="py-2 pr-4">{t("pos.colItem")}</th>
                     <th className="py-2 pr-4">{t("pos.colQty")}</th>
-                    <th className="py-2 pr-4 text-right">{t("pos.colPrice")}</th>
-                    {shop?.gstEnabled && <th className="py-2 pr-4 text-right">{t("pos.colGst")}</th>}
+                    <th className="hidden py-2 pr-4 text-right sm:table-cell">{t("pos.colPrice")}</th>
+                    {shop?.gstEnabled && <th className="hidden py-2 pr-4 text-right sm:table-cell">{t("pos.colGst")}</th>}
                     <th className="py-2 pr-4 text-right">{t("pos.colTotal")}</th>
                     <th className="py-2" />
                   </tr>
@@ -649,7 +649,7 @@ export default function PosPage() {
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 pr-4 text-right text-foreground/70">
+                      <td className="hidden py-2.5 pr-4 text-right text-foreground/70 sm:table-cell">
                         {money(effectivePrice(item.product))}
                         {item.product.discountType && item.product.discountValue > 0 && (
                           <div className="text-xs text-success">
@@ -658,7 +658,7 @@ export default function PosPage() {
                         )}
                       </td>
                       {shop?.gstEnabled && (
-                        <td className="py-2.5 pr-4 text-right text-foreground/50">{item.product.taxRate}%</td>
+                        <td className="hidden py-2.5 pr-4 text-right text-foreground/50 sm:table-cell">{item.product.taxRate}%</td>
                       )}
                       <td className="py-2.5 pr-4 text-right font-medium text-foreground">
                         {money(effectivePrice(item.product) * item.quantity)}

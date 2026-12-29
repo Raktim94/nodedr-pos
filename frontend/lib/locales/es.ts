@@ -1446,4 +1446,8 @@ export const es: Record<TranslationKey, string> = {
   "hardware.shop.barcodesDesc": "Uno por línea, 13 caracteres: prefijo fijo, I código de artículo, W gramos, P precio, X ignorado, C dígito de control. El código debe coincidir con el código de barras o SKU del producto.",
   "hardware.shop.save": "Guardar",
   "hardware.shop.confirm": "Confirma tu contraseña para cambiar los equipos de la tienda",
+  "timezone.label": "Zona horaria de la tienda",
+  "timezone.hint": "Define cuándo empieza cada día en el panel, los informes y las exportaciones.",
+  "timezone.notice": "Los días se cuentan en UTC, no en la hora de {zone}.",
+  "timezone.use": "Usar {zone}",
 };

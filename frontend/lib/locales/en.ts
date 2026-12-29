@@ -1444,6 +1444,10 @@ export const en = {
   "hardware.shop.barcodesDesc": "One per line, 13 characters: fixed prefix digits, I item code, W grams, P price, X ignored, C check digit. The item code must match the product's barcode or SKU.",
   "hardware.shop.save": "Save",
   "hardware.shop.confirm": "Confirm your password to change the shop's hardware settings",
+  "timezone.label": "Shop time zone",
+  "timezone.hint": "Sets where each day starts in the dashboard, reports and exports.",
+  "timezone.notice": "Days are being counted in UTC, not {zone} time.",
+  "timezone.use": "Use {zone}",
 } as const;
 
 export type TranslationKey = keyof typeof en;

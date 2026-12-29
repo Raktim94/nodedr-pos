@@ -22,6 +22,7 @@ import { ReferenceDataTab } from "./ReferenceDataTab";
 import { useSaver } from "./useSaver";
 import { PaymentsTab } from "./PaymentsTab";
 import { HardwareTab } from "./HardwareTab";
+import { TimeZoneCard } from "@/components/ShopTimeZone";
 import { InvoiceTab } from "./InvoiceTab";
 import { OnlineTab } from "./OnlineTab";
 import { EmailTab } from "./EmailTab";
@@ -132,7 +133,12 @@ export default function SettingsPage() {
         ))}
       </div>
 
-      {tab === "Company" && <CompanyTab settings={settings} />}
+      {tab === "Company" && (
+        <div className="flex flex-col gap-6">
+          <CompanyTab settings={settings} />
+          <TimeZoneCard />
+        </div>
+      )}
       {tab === "Tax & Loyalty" && <TaxLoyaltyTab settings={settings} />}
       {tab === "Receipt" && <ReceiptTab settings={settings} />}
       {tab === "Hardware" && <HardwareTab settings={settings} />}

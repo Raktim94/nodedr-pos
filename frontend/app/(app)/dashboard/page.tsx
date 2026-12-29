@@ -13,6 +13,7 @@ import { useInvoices, useSalesAnalytics, useSalesSummary } from "@/hooks/useInvo
 import { useDueSummary, useTopDueCustomers } from "@/hooks/useCustomers";
 import { useShopSettings } from "@/hooks/useShopSettings";
 import { useMe } from "@/hooks/useAuth";
+import { TimeZoneNotice } from "@/components/ShopTimeZone";
 import { api } from "@/lib/api";
 import { can, isFranchisor } from "@/lib/perm";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
@@ -73,6 +74,8 @@ export default function DashboardPage() {
         subtitle={t("dashboard.subtitle")}
         actions={seesSales && <a href="/api/invoices/export.csv" download><Button variant="secondary" type="button"><Download className="h-4 w-4" aria-hidden="true" /> {t("dashboard.salesCsv")}</Button></a>}
       />
+
+      {me?.role === "admin" && <div className="mb-4 empty:hidden"><TimeZoneNotice /></div>}
 
       {/* Bento: short KPI tiles, a larger chart, a ring, then lists. */}
       <div className="grid grid-cols-12 gap-4">

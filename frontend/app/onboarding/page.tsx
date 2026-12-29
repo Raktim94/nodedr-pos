@@ -1,5 +1,6 @@
 "use client";
 
+import { browserTimeZone } from "@/components/ShopTimeZone";
 import { useMemo, useState } from "react";
 import { Wordmark } from "@/components/Wordmark";
 import { useRouter } from "next/navigation";
@@ -101,6 +102,8 @@ export default function OnboardingPage() {
         pointsPerUnit: loyaltyEnabled ? 1 : 0,
         pointValue: loyaltyEnabled ? 0.1 : 0,
       });
+      // "Today" should start at the shop's midnight, not the server's.
+      await api.put("/settings/timezone", { timeZone: browserTimeZone() }).catch(() => {});
       setStep(2);
     } catch (err) {
       setServerError(err instanceof ApiError ? err.message : t("onboarding.errSettings"));

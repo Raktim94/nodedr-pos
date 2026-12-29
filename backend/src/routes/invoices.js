@@ -89,7 +89,7 @@ router.get('/analytics', requirePerm('reports'), async (req, res) => {
   since.setDate(since.getDate() - 13);
   since.setHours(0, 0, 0, 0);
 
-  const [recent, returned, topItems, byMethod] = await Promise.all([
+  const [recent, returned, topItems, byMethod, returnedItems, returnsWithSale] = await Promise.all([
     prisma.invoice.findMany({
       where: { createdAt: { gte: since } },
       select: { createdAt: true, totalAmount: true, paymentMethod: true },
@@ -98,14 +98,14 @@ router.get('/analytics', requirePerm('reports'), async (req, res) => {
     prisma.invoiceItem.groupBy({
       by: ['productId', 'name'],
       _sum: { quantity: true, total: true },
-      orderBy: { _sum: { quantity: 'desc' } },
-      take: 10,
     }),
     prisma.invoice.groupBy({
       by: ['paymentMethod'],
       _sum: { totalAmount: true },
       _count: true,
     }),
+    prisma.returnItem.groupBy({ by: ['productId', 'name'], _sum: { quantity: true, refundAmount: true } }),
+    prisma.return.findMany({ select: { totalRefund: true, invoice: { select: { paymentMethod: true, totalAmount: true, id: true } } } }),
   ]);
 
   const trendMap = new Map();
@@ -131,18 +131,46 @@ router.get('/analytics', requirePerm('reports'), async (req, res) => {
 
   res.json({
     trend: Array.from(trendMap.values()),
-    topProducts: topItems.map((t) => ({
-      name: t.name,
-      quantity: t._sum.quantity || 0,
-      revenue: round2(t._sum.total || 0),
-    })),
-    paymentMethods: byMethod.map((m) => ({
-      method: m.paymentMethod,
-      count: m._count,
-      revenue: round2(m._sum.totalAmount || 0),
-    })),
+    topProducts: netTopProducts(topItems, returnedItems),
+    paymentMethods: netPaymentMethods(byMethod, returnsWithSale),
   });
 });
+
+// Best sellers after returns: a product sold and brought back did not sell.
+function netTopProducts(sold, returned) {
+  const key = (r) => `${r.productId}\u0000${r.name}`;
+  const back = new Map(returned.map((r) => [key(r), r._sum]));
+  return sold
+    .map((r) => ({
+      name: r.name,
+      quantity: Math.round(((r._sum.quantity || 0) - (back.get(key(r))?.quantity || 0)) * 1000) / 1000,
+      revenue: round2((r._sum.total || 0) - (back.get(key(r))?.refundAmount || 0)),
+    }))
+    .filter((r) => r.quantity > 0)
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 10);
+}
+
+// The payment mix after returns, counted against how the original bill was
+// paid. A bill refunded in full drops out of the count as well.
+function netPaymentMethods(byMethod, returns) {
+  const mix = new Map(byMethod.map((m) => [m.paymentMethod, { count: m._count, revenue: m._sum.totalAmount || 0 }]));
+  const perBill = new Map();
+  for (const r of returns) {
+    const entry = perBill.get(r.invoice.id) ?? { ...r.invoice, refunded: 0 };
+    entry.refunded += r.totalRefund;
+    perBill.set(r.invoice.id, entry);
+  }
+  for (const bill of perBill.values()) {
+    const m = mix.get(bill.paymentMethod);
+    if (!m) continue;
+    m.revenue -= bill.refunded;
+    if (bill.refunded + 0.005 >= bill.totalAmount) m.count -= 1;
+  }
+  return [...mix]
+    .map(([method, m]) => ({ method, count: m.count, revenue: round2(m.revenue) }))
+    .filter((m) => m.count > 0 || m.revenue > 0);
+}
 
 // GET /api/invoices/export.csv?from=&to= — one row per invoice. Defaults to
 // all invoices; from/to (ISO dates) narrow the range for a period report.

@@ -453,8 +453,16 @@ async function performCheckoutOnce(body, ctx = {}) {
         duePaidIntent = round2(Math.max(0, Math.min(body.duePaid, customer.totalDue - cancelled)));
       }
 
-      if (verifiedTerminal && verifiedTerminal.amount + 0.005 < payable) {
-        throw httpError(`Card payment (${verifiedTerminal.amount}) is less than the bill (${payable})`, 402);
+      // The card must have paid for everything this bill writes off, including
+      // an old due: otherwise the due is cleared with money that never arrived.
+      const cardMustCover = round2(payable + duePaidIntent);
+      if (verifiedTerminal && verifiedTerminal.amount + 0.005 < cardMustCover) {
+        throw httpError(
+          duePaidIntent > 0
+            ? `The card payment (${verifiedTerminal.amount}) does not cover the bill and the old due (${cardMustCover}). Remove the old due from this bill and collect it separately.`
+            : `Card payment (${verifiedTerminal.amount}) is less than the bill (${payable})`,
+          402
+        );
       }
       const paymentMethod = verifiedTerminal ? 'CARD' : body.paymentMethod;
       const tenderedCash = paymentMethod === 'CASH' ? body.amountPaid : payable + duePaidIntent;

@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, requireAdmin, requirePasswordConfirm, readSession } = require('../middleware/auth');
+const shopTime = require('../lib/shopTime');
 const { CURRENCIES, symbolFor } = require('../lib/currency');
 const { saveSignature } = require('../lib/signatures');
 
@@ -79,6 +80,18 @@ const updateSchema = z.object(fields).partial();
 function withSymbol(data) {
   return { ...data, currencySymbol: symbolFor(data.currencyCode) };
 }
+
+// The shop's time zone (where "today" starts). `chosen` is false until someone
+// picks one, so the app can offer the browser's zone.
+router.get('/timezone', requireAuth, (req, res) => res.json({ timeZone: shopTime.current(), chosen: Boolean(shopTime.saved()) }));
+router.put('/timezone', requireAuth, requireAdmin, (req, res) => {
+  try {
+    shopTime.save(req.body?.timeZone);
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+  res.json({ timeZone: shopTime.current(), chosen: true });
+});
 
 // GET /api/settings/currencies — currency options for the settings UI
 router.get('/currencies', (req, res) => {
