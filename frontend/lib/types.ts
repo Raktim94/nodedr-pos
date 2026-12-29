@@ -12,6 +12,12 @@ export interface AuthUser {
   maxDiscountPercent: number | null;
 }
 
+export interface HardwareSettings {
+  networkPrinter: { host: string; port: number } | null;
+  labelPrinter: { host: string; port: number } | null;
+  scaleBarcodes: string[];
+}
+
 export interface ShopSettings {
   id: number;
   shopName: string;

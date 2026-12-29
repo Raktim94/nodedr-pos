@@ -19,6 +19,9 @@ import { usePasswordConfirm } from "@/components/PasswordConfirm";
 import { api, ApiError, describeApiError } from "@/lib/api";
 import { formatMoney, round2, currencySymbolOf } from "@/lib/format";
 import { openReceiptPrint } from "@/lib/print";
+import { loadHardware, receiptVia } from "@/lib/hardware/config";
+import { kickDrawer, printReceiptDirect } from "@/lib/hardware/printing";
+import { itemCandidates, parseScaleBarcode } from "@/lib/scaleBarcode";
 import { effectivePrice, quoteSale } from "@/lib/quote";
 import { postDisplay } from "@/lib/display";
 import { paymentSoundEnabled, playPaymentConfirmation, setPaymentSoundEnabled } from "@/lib/paymentSound";
@@ -30,7 +33,7 @@ import { CustomerDisplayLink } from "@/components/pos/CustomerDisplayLink";
 import { TerminalCharge } from "@/components/pos/TerminalCharge";
 import { ShareActions } from "@/components/pos/ShareActions";
 import { paymentMethodKey } from "@/lib/enumLabels";
-import type { CartItem, Customer, Invoice, PaymentMethod, Product } from "@/lib/types";
+import type { CartItem, Customer, HardwareSettings, Invoice, PaymentMethod, Product } from "@/lib/types";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { settleBill, dueSetoff } from "@/lib/settle";
 import { queryKeys } from "@/lib/queryKeys";
@@ -112,6 +115,48 @@ export default function PosPage() {
     amountPaid,
   });
 
+  const { data: hardware } = useQuery({ queryKey: queryKeys.hardware, queryFn: () => api.get<HardwareSettings>("/hardware") });
+
+  // A label scale's barcode: add the weighed quantity of the item it names.
+  const addWeighed = useCallback(
+    async (code: string) => {
+      const label = parseScaleBarcode(code, hardware?.scaleBarcodes ?? []);
+      if (!label) return false;
+      let product: Product | null = null;
+      for (const item of itemCandidates(label.item)) {
+        try {
+          product = (await api.get<{ product: Product }>(`/products/scan/${encodeURIComponent(item)}`)).product;
+          break;
+        } catch (err) {
+          if (!(err instanceof ApiError && err.status === 404)) throw err;
+        }
+      }
+      if (!product) return false;
+      if (!isFractional(product)) {
+        show(t("pos.scaleNeedsUnit", { name: product.name }), "error");
+        return true;
+      }
+      const grams = ["GMS", "GM", "G"].includes(product.unit!.toUpperCase());
+      const price = effectivePrice(product);
+      const qty = r3(label.weightKg != null ? label.weightKg * (grams ? 1000 : 1) : price > 0 ? label.price! / price : 0);
+      if (qty <= 0) return false;
+      const found = product;
+      setCompletedSale(null);
+      setCart((prev) => {
+        const have = prev.find((i) => i.product.id === found.id)?.quantity ?? 0;
+        const total = r3(have + qty);
+        if (!shop?.allowNegativeStock && total > found.stock + 1e-9) {
+          show(t("pos.onlyInStock", { count: r3(found.stock), name: found.name }), "error");
+          return prev;
+        }
+        if (!have) return [...prev, { product: found, quantity: total }];
+        return prev.map((i) => (i.product.id === found.id ? { ...i, quantity: total } : i));
+      });
+      return true;
+    },
+    [hardware?.scaleBarcodes, shop?.allowNegativeStock, show, t]
+  );
+
   const addToCart = useCallback(
     (product: Product, serial?: string) => {
       setCompletedSale(null);
@@ -156,9 +201,11 @@ export default function PosPage() {
         setCustomerName(r.customer.name);
         setCustomerPhone(r.customer.phone);
         show(t("pos.pointsToast", { name: r.customer.name, points: r.customer.loyaltyPoints }), "success");
-      } else show(r.type === "unmatched" ? t("pos.nothingMatches") : t("pos.lookupFailed"), "error");
+      } else if (r.type === "unmatched") {
+        if (!(await addWeighed(code).catch(() => false))) show(t("pos.nothingMatches"), "error");
+      } else show(t("pos.lookupFailed"), "error");
     },
-    [addToCart, show, t]
+    [addToCart, addWeighed, show, t]
   );
 
   async function lookupCustomer(phoneOverride?: string) {
@@ -282,19 +329,21 @@ export default function PosPage() {
       // Soundbox-style confirmation: chime for every sale, spoken for UPI/card.
       playPaymentConfirmation(`${money(invoice.totalAmount)}`, !paidCash);
       resetSale();
+      const till = loadHardware();
+      const via = receiptVia(till, shop?.autoPrintMethod);
+      const printsDirect = shop?.autoPrintReceipt && via !== "browser";
       // Cash sale + a drawer on the receipt printer: kick it open (best effort).
-      if (paidCash && shop?.cashDrawer && shop.autoPrintMethod !== "usb") api.post("/print/drawer").catch(() => {});
+      // A receipt sent straight to the printer carries the pulse itself.
+      if (paidCash && shop?.cashDrawer && !printsDirect) kickDrawer(via, till).catch(() => {});
       if (shop?.autoPrintReceipt) {
-        if (shop.autoPrintMethod === "usb") {
-          // Send straight to the USB thermal printer — a plain async request,
-          // NOT the modal window.print() dialog. On a Debian till with no
+        if (via !== "browser") {
+          // Send straight to the thermal printer — a plain async request, NOT
+          // the modal window.print() dialog. On a Debian till with no
           // browser-configured printer that dialog has nothing to open and
-          // freezes the screen after every sale (which showed up as checkout
-          // "hanging", especially on store-credit/refund bills); the USB path
-          // has no dialog to hang on. Fire-and-forget with a toast on failure
-          // so a printer problem never blocks the next customer.
-          api.post(`/print/${invoice.id}/usb`).catch((err) =>
-            show(err instanceof ApiError ? err.message : t("pos.autoPrintFail"), "error")
+          // freezes the screen after every sale. Fire-and-forget with a toast
+          // on failure so a printer problem never blocks the next customer.
+          printReceiptDirect(invoice.id, via, shop.usbPrinterWidth, till).catch((err) =>
+            show(err instanceof Error ? err.message : t("pos.autoPrintFail"), "error")
           );
         } else {
           // Deferred one tick so the "Sale complete" card is definitely
@@ -311,7 +360,7 @@ export default function PosPage() {
       setIsCheckingOut(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gstin, payCurrency, fxRate, terminalPaymentId, shop?.cashDrawer, cart, returnLines, refundMode, creditUse, customerName, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear, canFinalize, isCheckingOut, queryClient, show, withPasswordConfirm, shop?.autoPrintReceipt, shop?.autoPrintMethod, t]);
+  }, [gstin, payCurrency, fxRate, terminalPaymentId, shop?.cashDrawer, cart, returnLines, refundMode, creditUse, customerName, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear, canFinalize, isCheckingOut, queryClient, show, withPasswordConfirm, shop?.autoPrintReceipt, shop?.autoPrintMethod, shop?.usbPrinterWidth, t]);
 
   useBarcodeScanner({
     onScan: handleScan,
@@ -346,7 +395,9 @@ export default function PosPage() {
   async function weigh(productId: number) {
     setScaleBusy(productId);
     try {
-      setQuantity(productId, await readScaleKg());
+      const unit = cart.find((i) => i.product.id === productId)?.product.unit?.toUpperCase() ?? "";
+      const kg = await readScaleKg(loadHardware().scale);
+      setQuantity(productId, ["GMS", "GM", "G"].includes(unit) ? kg * 1000 : kg);
     } catch (e) {
       show(e instanceof Error ? e.message : t("pos.couldNotReadScale"), "error");
     } finally {

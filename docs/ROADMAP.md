@@ -20,7 +20,9 @@ service from the development environment — pilot it before relying on it.
 | **v1.4 Hardware** | Cash drawer kick (ESC/POS) | **Needs hardware** |
 | | Customer-facing display | Built (BroadcastChannel second window) |
 | | Weighing scale (Web Serial) + fractional quantities | Parsing + fractional billing verified; **needs a scale** |
-| | Label printing (ZPL / EPL) | Output verified; **needs a label printer** |
+| | Label printing (ZPL / EPL / TSPL) | Output verified; **needs a label printer** |
+| **v1.9 Hardware** | Network, Bluetooth, serial, WebUSB and RawBT printers; image printing | Verified with simulated devices; **needs hardware** |
+| | Toledo 8217, MT-SICS and CAS PD-II requests | Parsing verified; **needs a scale** |
 | | NFC | USB NFC readers that type a card id (HID) identify loyalty customers. Contactless *payments* need the card terminal above — an NFC reader alone cannot take card payments |
 | **v2.0 Teams** | Granular permissions + per-user discount cap | Verified |
 | | Shift management (float, pay in/out, counted close, variance) | Verified |

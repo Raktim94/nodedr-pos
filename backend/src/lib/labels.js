@@ -1,5 +1,6 @@
 // Product label printing for Zebra / TSC / Dymo-ZPL-mode thermal label
-// printers — ZPL II (Zebra) and EPL2 (older Zebra/Eltron, many TSC).
+// printers — ZPL II (Zebra), EPL2 (older Zebra/Eltron) and TSPL (TSC and most
+// low-cost makes).
 // Any user-controlled text is stripped of ZPL/EPL control characters first
 // so a product name can never inject printer commands.
 const clean = (s, max) => String(s ?? '').replace(/[\^~"\\\r\n\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -47,4 +48,26 @@ function buildEpl({ product, symbol, copies = 1, size }) {
   ].join('\n');
 }
 
-module.exports = { buildZpl, buildEpl, clean };
+// TSPL (TSC and most low-cost 203 dpi label printers). Lines end in CRLF.
+function buildTspl({ product, symbol, copies = 1, size }) {
+  const { w, h } = parseSize(size);
+  const code = clean(product.barcode, 40);
+  return [
+    `SIZE ${w / 8} mm,${h / 8} mm`,
+    'GAP 2 mm,0 mm',
+    'DIRECTION 1',
+    'CODEPAGE UTF-8',
+    'CLS',
+    `TEXT 16,12,"3",0,1,1,"${clean(product.name, 40)}"`,
+    `BARCODE 16,${Math.round(h * 0.3)},"${isEan13(code) ? 'EAN13' : '128'}",${Math.round(h * 0.32)},1,0,2,2,"${code}"`,
+    `TEXT 16,${h - 36},"3",0,1,1,"${clean(symbol, 6)} ${Number(product.sellingPrice).toFixed(2)}"`,
+    `PRINT ${Math.max(1, Math.min(copies, 500))}`,
+    '',
+  ].join('\r\n');
+}
+
+const BUILDERS = { zpl: buildZpl, epl: buildEpl, tspl: buildTspl };
+const labelLanguage = (v) => (Object.hasOwn(BUILDERS, v) ? v : 'zpl');
+const buildLabel = (language, opts) => BUILDERS[labelLanguage(language)](opts);
+
+module.exports = { buildZpl, buildEpl, buildTspl, buildLabel, labelLanguage, clean };

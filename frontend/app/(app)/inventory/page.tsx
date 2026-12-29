@@ -1,7 +1,8 @@
 "use client";
 
+import { LabelAction } from "@/components/LabelAction";
 import { useCallback, useState } from "react";
-import { Barcode as BarcodeIcon, FileUp, Globe, ImageIcon, PackagePlus, Pencil, Plus, ScanBarcode, Search, Tag, Trash2 } from "lucide-react";
+import { Barcode as BarcodeIcon, FileUp, Globe, ImageIcon, PackagePlus, Pencil, Plus, ScanBarcode, Search, Trash2 } from "lucide-react";
 import { BulkImportPanel } from "@/components/BulkImportPanel";
 import { can } from "@/lib/perm";
 import { useMe } from "@/hooks/useAuth";
@@ -221,9 +222,7 @@ export default function InventoryPage() {
                       </td>
                       <td className="py-2.5 text-right">
                         <div className="flex items-center justify-end gap-3">
-                          <a href={`/api/print/label/${product.id}?language=zpl&copies=1`} download aria-label={`${t("inventory.zplLabel")} — ${product.name}`} title={t("inventory.zplLabel")} className="text-foreground/40 hover:text-brand">
-                            <Tag className="h-4 w-4" aria-hidden="true" />
-                          </a>
+                          <LabelAction productId={product.id} name={product.name} />
                           <button
                             type="button"
                             aria-label={`${t("inventory.barcodeLabel")} — ${product.name}`}

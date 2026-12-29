@@ -55,7 +55,8 @@ Check these before you choose it.
 - **Prices are tax-inclusive.** Tax is never added on top at checkout, which suits VAT and GST countries more than US-style sales tax.
 - **The tax is labelled GST** on screens and receipts (IVA for Spanish invoicing).
 - **Two interface languages:** English and Spanish.
-- **Direct USB printing needs a Linux till.** On Windows and macOS, print through the browser dialog.
+- **Printing from the server over USB needs a Linux till.** Elsewhere use a [network, Bluetooth or other printer](docs/HARDWARE.md#connecting-your-hardware), or the browser dialog.
+- **Newer hardware paths are not yet tried on physical devices.** See [what was tested](docs/HARDWARE.md#what-has-been-tested).
 - **Built for one shop.** Multi-branch sync is optional and self-hosted.
 - **You run it.** Installing, backups and updates are your job. Support is through [GitHub issues](https://github.com/Raktim94/shopretto/issues).
 
@@ -120,7 +121,8 @@ Sample data, shown in Indian rupees. Pick your own currency at setup.
 | **Purchasing** | Suppliers, purchase orders, reorder suggestions |
 | **Customers** | Loyalty points, store credit, pay-later balances |
 | **Returns** | Partial returns and exchanges against any past bill |
-| **Receipts** | Browser print, PDF, direct USB ESC/POS, A4 tax invoice with signature |
+| **Receipts** | Browser print, PDF, ESC/POS over USB, network, Bluetooth or serial, A4 tax invoice with signature |
+| **Hardware** | Scanners, weighing scales, label-scale barcodes, ZPL / EPL / TSPL labels, cash drawer |
 | **Reports** | Revenue, gross profit, categories, hourly trends, top products, CSV tax summaries |
 | **Team** | Staff accounts, roles and shifts |
 | **Online store** | WooCommerce and Shopify order sync, REST API and [MCP server](docs/API.md) for your own site |

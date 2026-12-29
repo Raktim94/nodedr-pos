@@ -5,6 +5,7 @@ export const queryKeys = {
   products: ["products"],
   customers: ["customers"],
   shopSettings: ["shop-settings"],
+  hardware: ["hardware"],
   stores: ["stores"],
   pos: ["pos"],
   mastersSummary: ["masters", "summary"],

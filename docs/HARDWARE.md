@@ -4,6 +4,75 @@ Scanners, cameras, labels, printers and the customer display. Back to the [READM
 
 ## Hardware setup
 
+## Connecting your hardware
+
+Set it up per till in **Settings → Hardware**: each device (counter PC, tablet,
+phone) keeps its own printer and scale.
+
+| Receipt printer is… | Choose | Needs |
+|---|---|---|
+| USB, on the machine running ShopRetto | USB printer on the server | Linux host (see below) |
+| On the LAN or Wi-Fi (port 9100) | Network printer, and enter its IP address | A fixed IP; nothing on the tills |
+| Bluetooth LE | Bluetooth LE printer | Chrome or Edge, HTTPS or localhost |
+| Serial, or classic Bluetooth paired as a port | Serial or classic Bluetooth port | Chrome or Edge, HTTPS or localhost |
+| USB, on another tablet or laptop | USB printer on this device | Chrome or Edge, HTTPS or localhost. On Windows the installed printer driver usually blocks this; use the browser dialog there |
+| Any of these, from Android | RawBT app | The [RawBT](https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter) app; works over plain HTTP |
+| Anything with an OS driver (A4, AirPrint, CUPS) | Browser print dialog | Nothing |
+
+Bluetooth, serial and WebUSB need HTTPS on any address other than `localhost`
+(see [Camera scanning over HTTPS](#camera-scanning-over-https)), and are not
+available in Safari, Firefox or any iPhone/iPad browser. A Bluetooth printer has
+to be picked again after the page is reloaded: press the print button and choose
+it in the list.
+
+**Print as image** draws the receipt with the browser's fonts and sends it as a
+picture, so Hindi, Bengali, Arabic, Chinese and other scripts print correctly.
+
+Printers must understand **ESC/POS**. Star printers need their ESC/POS
+emulation switched on; StarPRNT and Star Line Mode are not supported.
+
+### What has been tested
+
+The bytes each path sends are covered by automated tests and by a browser run
+with a stand-in network printer and simulated Bluetooth and serial devices.
+**The network, Bluetooth, serial, WebUSB, RawBT and scale paths added in 1.9
+have not yet been tried on physical hardware.** If something works, or does not,
+on your model, please [open an issue](https://github.com/Raktim94/shopretto/issues)
+with the make, model and connection.
+
+### Weighing scales
+
+| Scale sends… | Protocol to pick | Default serial settings |
+|---|---|---|
+| The weight continuously (many Essae, CAS, iScale and generic scales in "continuous" mode) | Continuous output | 9600 8N1 |
+| On request, `W` (Mettler Toledo 8217 and compatibles) | Toledo 8217 | 9600 7E1 |
+| On request, MT-SICS (Mettler Toledo balances and industrial scales) | Mettler Toledo MT-SICS | 9600 8N1 |
+| On request, ENQ/DC1 (CAS PD-II and compatibles) | CAS PD-II | 9600 8N1 |
+
+Match the baud rate, data bits and parity to the scale's own setup menu; they
+differ between models. An unsettled weight is refused rather than billed.
+Weigh an item with the scale button next to its quantity; the product's unit
+must be a weight (KGS, GMS).
+
+### Label scales (weight or price in the barcode)
+
+If your scale prints its own labels, no cable is needed. Under **Settings →
+Hardware → Scale barcode layouts**, describe the 13 digits, one line per layout:
+fixed prefix digits, `I` item code, `W` weight in grams, `P` price with two
+decimals, `X` ignored, `C` check digit. `21IIIIIWWWWWC` reads `2100042012509`
+as item 42, 1.250 kg. Give the product that item code as its barcode or SKU.
+Copy the layout from the scale's label settings; shops and makes differ. With a
+price label the quantity is worked out from the shop price, so keep the scale's
+price the same as ShopRetto's.
+
+### Label printers
+
+Pick the language your printer speaks: **ZPL** (Zebra), **EPL** (older Zebra /
+Eltron) or **TSPL** (TSC and most low-cost printers, often including Xprinter
+and TVS label models). The tag button in Inventory prints to the chosen printer
+or downloads the file. Label text uses the printer's built-in font, so
+non-Latin names may not print on labels.
+
 ### Barcode scanner
 
 No configuration needed for the usual setup. Any USB or Bluetooth scanner in
@@ -248,10 +317,7 @@ overwhelming majority of 58mm and 80mm receipt printers, cheap to premium:
 - **Mid / premium:** Epson TM-T82 / TM-T88, Bixolon SRP series, Citizen
   CT-S series, TVS RP 3200/3230.
 
-Not supported by the *USB* path: non-ESC/POS label printers (e.g. Zebra ZPL),
-and Bluetooth/Wi-Fi-only printers. For those, or on Windows, use **Print**
-(browser dialog) or **Download PDF** instead — those work with any printer
-your OS knows about.
+For other connections, see [Connecting your hardware](#connecting-your-hardware).
 
 ##### Troubleshooting (Linux till)
 
@@ -275,13 +341,10 @@ echo -e "TEST\n\n\n" > /dev/usb/lp0   # print directly, bypassing the app
 - **Nothing detected**: try a different USB cable/port; some printers only
   bind `usblp` when powered on *before* being plugged in.
 
-One real limitation worth knowing: generic ESC/POS printers default to a
-single-byte codepage (usually CP437), not UTF-8. The USB print path
-transliterates accented Latin letters (café → cafe) and falls back
-non-ASCII currency symbols to the 3-letter currency code (€ → EUR), but
-non-Latin scripts (Devanagari, Arabic, etc.) print as `?` — the Print and
-Download PDF buttons remain the correct choice whenever exact non-Latin
-text on the receipt matters, since both render full Unicode.
+Text mode on these printers uses a single-byte code page (usually CP437), so
+accented Latin letters are simplified (café → cafe), other currency symbols fall
+back to the three-letter code (€ → EUR) and non-Latin scripts print as `?`.
+Turn on **Print as image** to print them correctly.
 
 ### Receipt layout
 

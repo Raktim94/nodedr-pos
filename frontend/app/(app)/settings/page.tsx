@@ -21,6 +21,7 @@ import { UsersPanel } from "./UsersPanel";
 import { ReferenceDataTab } from "./ReferenceDataTab";
 import { useSaver } from "./useSaver";
 import { PaymentsTab } from "./PaymentsTab";
+import { HardwareTab } from "./HardwareTab";
 import { InvoiceTab } from "./InvoiceTab";
 import { OnlineTab } from "./OnlineTab";
 import { EmailTab } from "./EmailTab";
@@ -35,6 +36,7 @@ const TABS = [
   "Company",
   "Tax & Loyalty",
   "Receipt",
+  "Hardware",
   "Features",
   "Invoice & signature",
   "Payments",
@@ -54,6 +56,7 @@ const TAB_LABELS: Record<Tab, TranslationKey> = {
   Company: "settings.tabs.company",
   "Tax & Loyalty": "settings.tabs.taxLoyalty",
   Receipt: "settings.tabs.receipt",
+  Hardware: "settings.tabs.hardware",
   Features: "settings.tabs.features",
   "Invoice & signature": "settings.tabs.invoiceSignature",
   Payments: "settings.tabs.payments",
@@ -132,6 +135,7 @@ export default function SettingsPage() {
       {tab === "Company" && <CompanyTab settings={settings} />}
       {tab === "Tax & Loyalty" && <TaxLoyaltyTab settings={settings} />}
       {tab === "Receipt" && <ReceiptTab settings={settings} />}
+      {tab === "Hardware" && <HardwareTab settings={settings} />}
       {tab === "Features" && <FeaturesTab settings={settings} />}
       {tab === "Invoice & signature" && <InvoiceTab settings={settings} />}
       {tab === "Payments" && <PaymentsTab settings={settings} />}

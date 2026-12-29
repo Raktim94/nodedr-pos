@@ -2,6 +2,20 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
+## What's new in 1.9
+
+- **Settings → Hardware** sets up each till's own receipt printer, label printer and scale.
+- **More printer connections:** network (LAN/Wi-Fi), Bluetooth LE, serial or classic Bluetooth, USB on the till's
+  own device, and RawBT on Android, besides USB on the server and the browser dialog.
+- **Print as image** prints Hindi, Arabic, Chinese and other scripts on thermal printers.
+- **Scales:** Toledo 8217, Mettler MT-SICS and CAS PD-II requests, adjustable serial settings, and unsettled
+  weights are refused. Scanning a label scale's barcode bills the weight or price in it.
+- **TSPL labels**, printed straight to the label printer.
+- **Fixed** a scale reading in kilograms being entered unconverted for products sold in grams.
+
+The new connections are tested against simulated devices, not yet physical hardware:
+[what was tested](HARDWARE.md#what-has-been-tested).
+
 ## What's new in 1.8.1
 
 - **Security** — patched advisories in `hono`, `mysql2` and `node-forge`; updated `helmet` to 9.

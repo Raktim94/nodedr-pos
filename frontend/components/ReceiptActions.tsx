@@ -6,36 +6,36 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/Toast";
 import { useTranslation } from "@/components/I18nProvider";
 import { openReceiptPrint } from "@/lib/print";
-import { api, ApiError } from "@/lib/api";
+import { useShopSettings } from "@/hooks/useShopSettings";
+import { loadHardware, receiptVia } from "@/lib/hardware/config";
+import { printReceiptDirect } from "@/lib/hardware/printing";
+import { useHardware } from "@/hooks/useHardware";
 
 // Two printing paths, deliberately kept side by side rather than one
 // replacing the other:
 //   - Print / Download PDF go through the browser's own print dialog or a
-//     generated PDF file — no USB device, no driver bundled with the app,
-//     works with whatever printer the OS/CUPS has configured.
-//   - Print via USB sends raw ESC/POS bytes straight to a USB thermal
-//     printer (see backend/src/lib/escposUsb.js) — no print dialog, no
-//     "Save as PDF" detour, just the receipt cutting off the roll. Requires
-//     the backend's USB device passthrough (see docker-compose.yml).
+//     generated PDF file — works with whatever printer the OS has configured.
+//   - The direct button sends raw ESC/POS to this till's receipt printer (USB,
+//     network, Bluetooth, serial, WebUSB or RawBT; see Settings → Hardware).
 export function ReceiptActions({ invoiceId, className }: { invoiceId: number; className?: string }) {
   const { show } = useToast();
   const { t } = useTranslation();
-  const [printingUsb, setPrintingUsb] = useState(false);
+  const { data: shop } = useShopSettings();
+  const [config] = useHardware();
+  const [printing, setPrinting] = useState(false);
+  const usb = !["network", "bluetooth", "serial", "webusb", "rawbt"].includes(config.receipt.via);
 
-  async function printViaUsb() {
-    setPrintingUsb(true);
+  async function printDirect() {
+    setPrinting(true);
     try {
-      await api.post(`/print/${invoiceId}/usb`);
-      show(t("receipt.sentUsb"), "success");
+      const till = loadHardware();
+      const via = receiptVia(till, shop?.autoPrintMethod);
+      await printReceiptDirect(invoiceId, via === "browser" ? "usb" : via, shop?.usbPrinterWidth ?? 80, till);
+      show(t(usb ? "receipt.sentUsb" : "receipt.sent"), "success");
     } catch (err) {
-      show(
-        err instanceof ApiError
-          ? err.message
-          : t("receipt.usbFailed"),
-        "error"
-      );
+      show(err instanceof Error ? err.message : t("receipt.usbFailed"), "error");
     } finally {
-      setPrintingUsb(false);
+      setPrinting(false);
     }
   }
 
@@ -51,9 +51,9 @@ export function ReceiptActions({ invoiceId, className }: { invoiceId: number; cl
           {t("receipt.downloadPdf")}
         </Button>
       </a>
-      <Button type="button" variant="secondary" onClick={printViaUsb} disabled={printingUsb}>
+      <Button type="button" variant="secondary" onClick={printDirect} disabled={printing}>
         <Usb className="h-4 w-4" aria-hidden="true" />
-        {printingUsb ? t("receipt.printing") : t("receipt.printUsb")}
+        {printing ? t("receipt.printing") : t(usb ? "receipt.printUsb" : "receipt.printDirect")}
       </Button>
     </div>
   );

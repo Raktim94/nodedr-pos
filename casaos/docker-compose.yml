@@ -2,7 +2,7 @@ name: nodedr-pos
 
 services:
   backend:
-    image: ghcr.io/raktim94/nodedr-pos-backend:1.8.1
+    image: ghcr.io/raktim94/nodedr-pos-backend:1.9.0
     container_name: nodedr-pos-backend
     hostname: nodedr-pos-backend
     restart: unless-stopped
@@ -53,7 +53,7 @@ services:
             en_US: USB passthrough for optional direct-USB thermal receipt printing. Safe to leave as-is with no printer attached.
 
   frontend:
-    image: ghcr.io/raktim94/nodedr-pos-frontend:1.8.1
+    image: ghcr.io/raktim94/nodedr-pos-frontend:1.9.0
     container_name: nodedr-pos-frontend
     hostname: nodedr-pos-frontend
     restart: unless-stopped
@@ -78,7 +78,7 @@ services:
   # ShopRetto images above and recreates those two containers (nothing else).
   # Needs the Docker socket to do that; data in /DATA/AppData is untouched.
   updater:
-    image: ghcr.io/raktim94/nodedr-pos-updater:1.8.1
+    image: ghcr.io/raktim94/nodedr-pos-updater:1.9.0
     container_name: nodedr-pos-updater
     hostname: nodedr-pos-updater
     restart: unless-stopped
@@ -152,10 +152,14 @@ x-casaos:
   index: /
   scheme: http
   port_map: "1994"
-  version: "1.8.1"
-  update_at: "2026-12-28"
+  version: "1.9.0"
+  update_at: "2026-12-29"
   release_notes:
     en_US: |-
+      1.9.0 (2026-12-29):
+      More hardware: network, Bluetooth, serial, WebUSB and RawBT receipt printers, image printing for any script,
+      more weighing-scale protocols, label-scale barcodes and TSPL labels. Set up under Settings > Hardware.
+
       1.8.1 (2026-12-28):
       Security updates to three libraries. The sales CSV export now shows your shop's time instead of UTC.
       In-app confirmation dialogs replace the browser pop-ups.

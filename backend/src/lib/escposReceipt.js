@@ -108,39 +108,39 @@ function wrap(text, width) {
 // "open cash drawer" kick wired through the receipt printer's RJ11 port.
 const DRAWER_KICK = Buffer.from([ESC, 0x70, 0x00, 0x19, 0xfa]);
 
-function buildReceiptEscPos({ shop, invoice, width = 42 }) {
+// The receipt as layout blocks, independent of paper width and code page, so
+// the same content can be typed as ESC/POS text or drawn as an image (which
+// is how Hindi, Arabic, Chinese… reach a thermal printer).
+function buildReceiptDoc({ shop, invoice, symbol }) {
   const es = usesSpanishInvoices(shop); // Spain: IVA wording and the NIF instead of India's GST
   // Only fall back to the currency CODE (e.g. "EUR") instead of the symbol
   // when the symbol itself isn't plain ASCII (€, £, ﷼, ₱, ...) — a generic
   // printer's default codepage can't render those reliably, but a 3-letter
   // code always prints cleanly and stays unambiguous.
-  const sym = shop.currencySymbol && ASCII_ONLY.test(shop.currencySymbol) ? shop.currencySymbol : shop.currencyCode || '';
+  const sym = symbol ?? (shop.currencySymbol && ASCII_ONLY.test(shop.currencySymbol) ? shop.currencySymbol : shop.currencyCode || '');
   const money = (n) => formatMoney(sym, n);
   const date = new Date(invoice.createdAt || Date.now());
 
-  // Each entry is `{ text, bold }` rather than a plain string so the shop
-  // name and grand total can be emphasized (matching the HTML receipt's
-  // <h1> and .grand styling) without breaking the line-by-line string
-  // helpers above, which only ever deal in plain text.
-  const lines = [];
-  const push = (s = '', opts = {}) => lines.push({ text: s, ...opts });
+  const blocks = [];
+  const text = (s, o) => blocks.push({ t: 'text', s: String(s), ...o });
+  const center = (s, o) => blocks.push({ t: 'center', s: String(s), ...o });
+  const row = (l, r, o) => blocks.push({ t: 'row', l: String(l), r: String(r), ...o });
+  const rule = () => blocks.push({ t: 'rule' });
 
-  push(center(toPrinterText(shop.shopName), width), { bold: true });
-  if (shop.legalName) push(center(toPrinterText(shop.legalName), width));
+  center(shop.shopName, { bold: true });
+  if (shop.legalName) center(shop.legalName);
   const addr = [shop.address1, shop.address2].filter(Boolean).join(', ');
-  if (addr) for (const l of wrap(addr, width)) push(center(l, width));
+  if (addr) center(addr, { wrap: true });
   const cityState = [shop.city, shop.state].filter(Boolean).join(', ');
-  if (cityState) push(center(toPrinterText(cityState), width));
-  if (shop.phone) push(center(toPrinterText(`Ph: ${shop.phone}`), width));
-  if (es && shop.vfNif) push(center(toPrinterText(`NIF: ${shop.vfNif}`), width));
-  else if (shop.gstEnabled && shop.gstNumber) push(center(toPrinterText(`GSTIN: ${shop.gstNumber}`), width));
-  push(rule(width));
-  push(toPrinterText(date.toLocaleString()));
-  push(toPrinterText(`Bill: #${invoice.invoiceNumber}`));
-  const cust = `Cust: ${invoice.customerName || 'Walk-in Customer'}${invoice.customerPhone ? ` - ${invoice.customerPhone}` : ''}`;
-  for (const l of wrap(cust, width)) push(l);
-  push(rule(width));
-
+  if (cityState) center(cityState);
+  if (shop.phone) center(`Ph: ${shop.phone}`);
+  if (es && shop.vfNif) center(`NIF: ${shop.vfNif}`);
+  else if (shop.gstEnabled && shop.gstNumber) center(`GSTIN: ${shop.gstNumber}`);
+  rule();
+  text(date.toLocaleString());
+  text(`Bill: #${invoice.invoiceNumber}`);
+  text(`Cust: ${invoice.customerName || 'Walk-in Customer'}${invoice.customerPhone ? ` - ${invoice.customerPhone}` : ''}`, { wrap: true });
+  rule();
   // Two lines per item rather than a 4-column table: "qty x rate" columns
   // narrow enough to survive a 32-col (58mm) printer without truncating
   // would make item names unreadably short, so each item gets its own full-
@@ -149,40 +149,40 @@ function buildReceiptEscPos({ shop, invoice, width = 42 }) {
   // receipts' table, just laid out for a narrow fixed-width strip instead
   // of a wide proportional-font table.
   for (const item of invoice.items) {
-    for (const l of wrap(item.name, width)) push(l);
+    text(item.name, { wrap: true });
     const qty = `${item.quantity}${item.unit ? ` ${item.unit}` : ''}`;
-    push(row(`  ${qty} x ${money(item.price)}`, money(item.price * item.quantity), width));
+    row(`  ${qty} x ${money(item.price)}`, money(item.price * item.quantity));
     if (shop.gstEnabled && shop.showGst && item.taxRate > 0) {
-      push(`  ${es ? 'IVA' : 'GST'} @ ${item.taxRate}%`);
+      text(`  ${es ? 'IVA' : 'GST'} @ ${item.taxRate}%`);
     }
-    for (const s of item.serials || []) push(`  S/N ${s.serial}`);
+    for (const s of item.serials || []) text(`  S/N ${s.serial}`);
   }
-  push(rule(width));
+  rule();
 
-  push(row('Subtotal', money(invoice.subtotal), width));
+  row('Subtotal', money(invoice.subtotal));
   if (invoice.discountAmount > 0) {
     const label = invoice.discountType === 'percent' ? `Discount (${invoice.discountValue}%)` : 'Discount';
-    push(row(label, `-${money(invoice.discountAmount)}`, width));
+    row(label, `-${money(invoice.discountAmount)}`);
   }
   if (shop.gstEnabled && invoice.taxAmount > 0) {
     if (es) {
-      push(row('IVA (incl.)', money(invoice.taxAmount), width));
+      row('IVA (incl.)', money(invoice.taxAmount));
     } else {
       const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-      push(row('CGST (incl.)', money(half), width));
-      push(row('SGST (incl.)', money(invoice.taxAmount - half), width));
+      row('CGST (incl.)', money(half));
+      row('SGST (incl.)', money(invoice.taxAmount - half));
     }
   }
   if (invoice.loyaltyDiscount > 0) {
-    push(row(`Loyalty (${invoice.pointsRedeemed} pts)`, `-${money(invoice.loyaltyDiscount)}`, width));
+    row(`Loyalty (${invoice.pointsRedeemed} pts)`, `-${money(invoice.loyaltyDiscount)}`);
   }
-  if (invoice.returnValue > 0) push(row('Returns', `-${money(invoice.returnValue)}`, width));
-  if (invoice.creditApplied > 0) push(row('Store credit used', `-${money(invoice.creditApplied)}`, width));
+  if (invoice.returnValue > 0) row('Returns', `-${money(invoice.returnValue)}`);
+  if (invoice.creditApplied > 0) row('Store credit used', `-${money(invoice.creditApplied)}`);
 
   const payable = Math.max(0, Math.round((invoice.totalAmount - invoice.returnValue - invoice.creditApplied) * 100) / 100);
   const hasRefund = invoice.refundValue > 0;
   if (hasRefund && invoice.previousDuePaid > 0) {
-    push(row('Old Due Cleared', `-${money(invoice.previousDuePaid)}`, width));
+    row('Old Due Cleared', `-${money(invoice.previousDuePaid)}`);
   }
   const grandLabel = hasRefund
     ? `REFUND (${invoice.refundMode === 'CREDIT' ? 'store credit' : 'cash'})`
@@ -190,51 +190,60 @@ function buildReceiptEscPos({ shop, invoice, width = 42 }) {
       ? 'NET PAYABLE'
       : 'GRAND TOTAL';
   const grandValue = hasRefund ? invoice.refundValue : payable;
-  push(rule(width));
-  push(row(grandLabel, money(grandValue), width), { bold: true });
+  rule();
+  row(grandLabel, money(grandValue), { bold: true });
 
   if (!hasRefund) {
-    push(rule(width));
-    push(row(`Paid (${invoice.paymentMethod})`, money(invoice.amountPaid), width));
+    rule();
+    row(`Paid (${invoice.paymentMethod})`, money(invoice.amountPaid));
     if (invoice.previousDuePaid > 0) {
-      push(row('Old Due Cleared', money(invoice.previousDuePaid), width));
-      push(row('Total Collected', money(invoice.amountPaid + invoice.previousDuePaid), width));
+      row('Old Due Cleared', money(invoice.previousDuePaid));
+      row('Total Collected', money(invoice.amountPaid + invoice.previousDuePaid));
     }
-    if (invoice.changeDue > 0) push(row('Change', money(invoice.changeDue), width));
-    if (invoice.dueAmount > 0) push(row('Balance Due', money(invoice.dueAmount), width));
+    if (invoice.changeDue > 0) row('Change', money(invoice.changeDue));
+    if (invoice.dueAmount > 0) row('Balance Due', money(invoice.dueAmount));
   }
 
   if (shop.loyaltyEnabled && invoice.pointsEarned > 0) {
-    push(center(`You earned ${invoice.pointsEarned} loyalty points!`, width));
+    center(`You earned ${invoice.pointsEarned} loyalty points!`);
   }
   if (invoice.verifactu) {
     const vf = invoice.verifactu;
-    push(rule(width));
-    push(center(toPrinterText(`Factura simplificada ${vf.invoiceNumber}`), width), { bold: true });
-    push(center(toPrinterText(vf.heading), width));
-    push('', { raw: escposQr(vf.url) });
-    push(center(toPrinterText(vf.legend), width));
-    push(center(toPrinterText(vf.short), width), { bold: true });
+    rule();
+    center(`Factura simplificada ${vf.invoiceNumber}`, { bold: true });
+    center(vf.heading);
+    blocks.push({ t: 'qr', url: vf.url });
+    center(vf.legend);
+    center(vf.short, { bold: true });
   }
-  push(rule(width));
-  for (const l of wrap(shop.receiptFooter || 'Thank You! Visit Again.', width)) push(center(l, width));
+  rule();
+  center(shop.receiptFooter || 'Thank You! Visit Again.', { wrap: true });
 
-  // Wrap only the bold-marked lines in ESC E 1 / ESC E 0 individually,
-  // rather than toggling bold once per contiguous run — simpler, and the
-  // per-line overhead of a few extra command bytes is irrelevant next to a
-  // full receipt's byte count.
+  return blocks;
+}
+
+// Whether printing this bill should also pulse the cash drawer.
+const opensDrawer = (shop, invoice) => Boolean(shop.cashDrawer && invoice.paymentMethod === 'CASH');
+
+function buildReceiptEscPos({ shop, invoice, width = 42 }) {
   const segments = [CMD.init, CMD.codepagePc437, CMD.alignLeft];
-  for (const { text, bold, raw } of lines) {
-    if (raw) {
-      segments.push(raw);
-      continue;
+  const line = (s, bold) => {
+    const buf = Buffer.from(`${s}\n`, 'latin1');
+    segments.push(bold ? Buffer.concat([CMD.boldOn, buf, CMD.boldOff]) : buf);
+  };
+  for (const b of buildReceiptDoc({ shop, invoice })) {
+    if (b.t === 'rule') line(rule(width));
+    else if (b.t === 'row') line(row(toPrinterText(b.l), toPrinterText(b.r), width), b.bold);
+    else if (b.t === 'qr') {
+      segments.push(escposQr(b.url));
+    } else {
+      const lines = b.wrap ? wrap(b.s, width) : [toPrinterText(b.s)];
+      for (const l of lines) line(b.t === 'center' ? center(l, width) : l, b.bold);
     }
-    const lineBuffer = Buffer.from(`${text}\n`, 'latin1');
-    segments.push(bold ? Buffer.concat([CMD.boldOn, lineBuffer, CMD.boldOff]) : lineBuffer);
   }
   segments.push(CMD.feedAndCut);
-  if (shop.cashDrawer && invoice.paymentMethod === 'CASH') segments.push(DRAWER_KICK);
+  if (opensDrawer(shop, invoice)) segments.push(DRAWER_KICK);
   return Buffer.concat(segments);
 }
 
-module.exports = { buildReceiptEscPos, DRAWER_KICK };
+module.exports = { buildReceiptEscPos, buildReceiptDoc, opensDrawer, DRAWER_KICK };
