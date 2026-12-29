@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
-import { Camera, Minus, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX } from "lucide-react";
+import { Camera, Minus, Plus, ScanBarcode, Trash2, Search, Star, CheckCircle2, X, Monitor, Scale, Smartphone, Hash, Volume2, VolumeX, Inbox } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -32,6 +32,8 @@ import { UpiQr } from "@/components/pos/UpiQr";
 import { CustomerDisplayLink } from "@/components/pos/CustomerDisplayLink";
 import { TerminalCharge } from "@/components/pos/TerminalCharge";
 import { ShareActions } from "@/components/pos/ShareActions";
+import { can } from "@/lib/perm";
+import { useMe } from "@/hooks/useAuth";
 import { paymentMethodKey } from "@/lib/enumLabels";
 import type { CartItem, Customer, HardwareSettings, Invoice, PaymentMethod, Product } from "@/lib/types";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -45,6 +47,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export default function PosPage() {
   const { data: shop } = useShopSettings();
   const { show } = useToast();
+  const { data: me } = useMe();
   const { t } = useTranslation();
   const { withPasswordConfirm } = usePasswordConfirm();
   const queryClient = useQueryClient();
@@ -334,7 +337,7 @@ export default function PosPage() {
       const printsDirect = shop?.autoPrintReceipt && via !== "browser";
       // Cash sale + a drawer on the receipt printer: kick it open (best effort).
       // A receipt sent straight to the printer carries the pulse itself.
-      if (paidCash && shop?.cashDrawer && !printsDirect) kickDrawer(via, till).catch(() => {});
+      if (paidCash && shop?.cashDrawer && !printsDirect) kickDrawer(via, invoice.id, till).catch(() => {});
       if (shop?.autoPrintReceipt) {
         if (via !== "browser") {
           // Send straight to the thermal printer — a plain async request, NOT
@@ -433,6 +436,19 @@ export default function PosPage() {
           </p>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
+          {shop?.cashDrawer && can(me, "drawer") && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                const till = loadHardware();
+                kickDrawer(receiptVia(till, shop.autoPrintMethod), undefined, till).catch((err) => show(describeApiError(err, t("pos.drawerFail")), "error"));
+              }}
+            >
+              <Inbox className="h-4 w-4" aria-hidden="true" />
+              {t("pos.openDrawer")}
+            </Button>
+          )}
           <Button type="button" variant="secondary" onClick={() => setDisplayLinkOpen(true)}>
             <Monitor className="h-4 w-4" aria-hidden="true" />
             {t("pos.customerDisplay")}

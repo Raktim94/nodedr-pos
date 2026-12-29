@@ -59,4 +59,4 @@ EXPOSE 4000
 # to this same local binary since prisma is present in node_modules/.bin;
 # see the removal note above), just invoked directly so it works with npm
 # gone from the image.
-CMD ["sh", "-c", "node node_modules/.bin/prisma migrate deploy && node src/server.js"]
+CMD ["sh", "-c", "node src/preMigrate.js && node node_modules/.bin/prisma migrate deploy && node src/server.js"]

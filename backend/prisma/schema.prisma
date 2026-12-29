@@ -628,3 +628,29 @@ model VerifactuRecord {
   @@index([status, nextAttemptAt])
   @@map("verifactu_records")
 }
+
+// Results of external stock updates sent with an idempotencyKey, so a retry is
+// applied once — after a restart too. Scoped to the API key that sent it.
+model IdempotencyKey {
+  apiKeyId    Int
+  key         String
+  requestHash String
+  response    String
+  createdAt   DateTime @default(now())
+
+  @@id([apiKeyId, key])
+  @@index([createdAt])
+}
+
+// Every cash-drawer open. invoiceId is unique, so one cash bill opens the
+// drawer once: reprinting it never does.
+model DrawerEvent {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  userName  String
+  invoiceId Int?     @unique
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

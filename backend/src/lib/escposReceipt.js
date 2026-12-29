@@ -222,10 +222,8 @@ function buildReceiptDoc({ shop, invoice, symbol }) {
   return blocks;
 }
 
-// Whether printing this bill should also pulse the cash drawer.
-const opensDrawer = (shop, invoice) => Boolean(shop.cashDrawer && invoice.paymentMethod === 'CASH');
 
-function buildReceiptEscPos({ shop, invoice, width = 42 }) {
+function buildReceiptEscPos({ shop, invoice, width = 42, openDrawer = false }) {
   const segments = [CMD.init, CMD.codepagePc437, CMD.alignLeft];
   const line = (s, bold) => {
     const buf = Buffer.from(`${s}\n`, 'latin1');
@@ -242,8 +240,8 @@ function buildReceiptEscPos({ shop, invoice, width = 42 }) {
     }
   }
   segments.push(CMD.feedAndCut);
-  if (opensDrawer(shop, invoice)) segments.push(DRAWER_KICK);
+  if (openDrawer) segments.push(DRAWER_KICK);
   return Buffer.concat(segments);
 }
 
-module.exports = { buildReceiptEscPos, buildReceiptDoc, opensDrawer, DRAWER_KICK };
+module.exports = { buildReceiptEscPos, buildReceiptDoc, DRAWER_KICK };

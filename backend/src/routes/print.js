@@ -1,10 +1,11 @@
 const express = require('express');
 const prisma = require('../lib/prisma');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireAdmin, hasPerm } = require('../middleware/auth');
+const { claimSaleOpen, releaseOpen } = require('../lib/drawer');
 const { buildReceiptHtml } = require('../lib/receipt');
 const { buildReceiptPdf } = require('../lib/pdf');
 const { buildInvoicePdf } = require('../lib/pdfInvoice');
-const { buildReceiptEscPos, buildReceiptDoc, opensDrawer, DRAWER_KICK } = require('../lib/escposReceipt');
+const { buildReceiptEscPos, buildReceiptDoc, DRAWER_KICK } = require('../lib/escposReceipt');
 const { buildLabel, labelLanguage } = require('../lib/labels');
 const { findPrinterInterface, probeCharDevices, PrinterNotFoundError } = require('../lib/escposUsb');
 const { send } = require('../lib/printerSend');
@@ -86,31 +87,66 @@ async function deliver(res, via, buffer, failure, role) {
   try {
     await send(via, buffer, role);
     res.json({ ok: true });
+    return true;
   } catch (err) {
-    if (err instanceof PrinterNotFoundError) return res.status(503).json({ error: err.message });
-    console.error(`${failure}:`, err);
-    res.status(500).json({ error: failure });
+    if (err instanceof PrinterNotFoundError) res.status(503).json({ error: err.message });
+    else {
+      console.error(`${failure}:`, err);
+      res.status(500).json({ error: failure });
+    }
+    return false;
   }
+}
+
+// The drawer event for a request that wants to open the drawer. A bill gets one
+// automatic open; anything else is a manual "no sale" open and needs the right.
+async function claimDrawer(req, invoiceId) {
+  if (invoiceId != null) {
+    const [shop, invoice] = await Promise.all([getSettings(), prisma.invoice.findUnique({ where: { id: Number(invoiceId) || 0 } })]);
+    return invoice ? claimSaleOpen(shop, invoice, req.user) : null;
+  }
+  if (!hasPerm(req.user, 'drawer')) throw Object.assign(new Error("You don't have permission to open the cash drawer"), { status: 403 });
+  const reason = String(req.body?.reason || '').trim().slice(0, 200) || null;
+  return prisma.drawerEvent.create({ data: { userId: req.user.id, userName: req.user.name, reason } });
 }
 
 // POST /api/print/raster — a 1-bit picture of a receipt, drawn by the browser
 // so any script prints. Only pixels are accepted; the printer commands around
 // them are built here, so a client cannot smuggle commands to the printer.
 router.post('/raster', async (req, res) => {
+  let event = null;
   let buffer;
   try {
-    buffer = buildRaster(req.body);
+    buildRaster({ ...req.body, drawer: false }); // reject bad pixels before claiming the drawer
+    if (req.body?.drawer === true) event = await claimDrawer(req, req.body?.invoiceId);
+    buffer = buildRaster({ ...req.body, drawer: Boolean(event) });
   } catch (err) {
-    return res.status(400).json({ error: err.message });
+    return res.status(err.status || 400).json({ error: err.message });
   }
-  await deliver(res, req.body?.via, buffer, 'Could not print the receipt');
+  if (!(await deliver(res, req.body?.via, buffer, 'Could not print the receipt'))) await releaseOpen(event);
 });
 
-// POST /api/print/drawer — open the cash drawer (manual "no sale" button, or
-// after a cash sale when receipts print through the browser dialog instead of
-// raw USB — which would otherwise never fire the drawer kick).
+// POST /api/print/drawer — with invoiceId: the automatic open after a cash sale
+// whose receipt printed through the browser dialog. Without: a manual open.
 router.post('/drawer', async (req, res) => {
-  await deliver(res, req.body?.via, DRAWER_KICK, 'Could not open the cash drawer');
+  let event;
+  try {
+    event = await claimDrawer(req, req.body?.invoiceId);
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message });
+  }
+  if (!event) return res.json({ ok: true, opened: false });
+  // A drawer on a printer attached to the till's own browser: the till sends the pulse.
+  if (req.body?.via === 'device') return res.json({ ok: true, opened: true });
+  if (!(await deliver(res, req.body?.via, DRAWER_KICK, 'Could not open the cash drawer'))) await releaseOpen(event);
+});
+
+// GET /api/print/drawer/log — who opened the drawer, when and for which bill.
+router.get('/drawer/log', requireAdmin, async (req, res) => {
+  const events = await prisma.drawerEvent.findMany({ orderBy: { id: 'desc' }, take: 100 });
+  const bills = await prisma.invoice.findMany({ where: { id: { in: events.map((e) => e.invoiceId).filter(Boolean) } }, select: { id: true, invoiceNumber: true } });
+  const numbers = new Map(bills.map((b) => [b.id, b.invoiceNumber]));
+  res.json(events.map((e) => ({ ...e, invoiceNumber: numbers.get(e.invoiceId) || null })));
 });
 
 // GET /api/print/label/:productId?language=zpl|epl|tspl&copies=&size=50x30 — the
@@ -198,10 +234,13 @@ router.get('/:invoiceId/document', async (req, res) => {
   if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
   if (!shop) return res.status(400).json({ error: 'Shop settings not configured' });
   const width = columnsFor(req.query.width || shop.usbPrinterWidth);
+  // ?open=0 previews without using up the bill's drawer open.
+  // open=0: the caller only wants the layout; the drawer is claimed when printing.
+  const event = req.query.open === '0' ? null : await claimSaleOpen(shop, invoice, req.user);
   res.json({
-    bytes: buildReceiptEscPos({ shop, invoice, width }).toString('base64'),
+    bytes: buildReceiptEscPos({ shop, invoice, width, openDrawer: Boolean(event) }).toString('base64'),
     blocks: buildReceiptDoc({ shop, invoice, symbol: shop.currencySymbol }),
-    drawer: opensDrawer(shop, invoice),
+    drawer: Boolean(event),
   });
 });
 
@@ -217,8 +256,9 @@ router.post(['/:invoiceId/usb', '/:invoiceId/network'], async (req, res) => {
   if (!shop) return res.status(400).json({ error: 'Shop settings not configured' });
 
   const via = req.path.endsWith('/network') ? 'network' : 'usb';
-  const buffer = buildReceiptEscPos({ shop, invoice, width: columnsFor(req.body?.width || shop.usbPrinterWidth) });
-  await deliver(res, via, buffer, 'Could not print the receipt');
+  const event = await claimSaleOpen(shop, invoice, req.user);
+  const buffer = buildReceiptEscPos({ shop, invoice, width: columnsFor(req.body?.width || shop.usbPrinterWidth), openDrawer: Boolean(event) });
+  if (!(await deliver(res, via, buffer, 'Could not print the receipt'))) await releaseOpen(event);
 });
 
 module.exports = router;

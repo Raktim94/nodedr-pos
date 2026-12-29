@@ -2,6 +2,14 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
+## What's new in 1.10.0
+
+- **Cash drawer:** opening it without a sale now needs the new **Open the cash drawer** right and there is an
+  **Open drawer** button at checkout. Every open is logged (Settings → Payments). Reprinting an old cash bill no
+  longer opens the drawer.
+- **External stock API:** a retried request with the same `idempotencyKey` is applied once, also after a restart.
+- **Upgrades:** Docker, CasaOS and `.deb` installs copy the database to `data/backups/` before changing it.
+
 ## What's new in 1.9.1
 
 - **Fixed** a card payment for the bill alone also clearing the customer's old due.

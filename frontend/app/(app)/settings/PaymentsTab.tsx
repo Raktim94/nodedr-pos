@@ -21,6 +21,7 @@ export function PaymentsTab({ settings }: { settings: ShopSettings }) {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <UpiCard settings={settings} />
+      {settings.cashDrawer && <DrawerLogCard />}
       <TerminalCard />
       <FxCard base={settings.currencyCode} />
     </div>
@@ -39,6 +40,28 @@ function UpiCard({ settings }: { settings: ShopSettings }) {
       <p className="-mt-2 text-xs text-foreground-muted">{t("settings.payments.upiHint")}</p>
       <Toggle label={t("settings.payments.drawerLabel")} description={t("settings.payments.drawerDesc")} checked={drawer} onChange={setDrawer} />
       <div><Button onClick={() => save({ upiId: upi, cashDrawer: drawer })}>{t("settings.payments.save")}</Button></div>
+    </Card>
+  );
+}
+
+function DrawerLogCard() {
+  const { t } = useTranslation();
+  const { data = [] } = useQuery({ queryKey: ["drawer-log"], queryFn: () => api.get<{ id: number; userName: string; invoiceNumber: string | null; createdAt: string }[]>("/print/drawer/log") });
+  return (
+    <Card className="flex flex-col gap-3 p-6">
+      <h2 className="text-base font-semibold">{t("settings.payments.drawerLog")}</h2>
+      {data.length === 0 ? (
+        <p className="text-sm text-foreground-muted">{t("settings.payments.drawerLogEmpty")}</p>
+      ) : (
+        <ul tabIndex={0} aria-label={t("settings.payments.drawerLog")} className="flex max-h-64 flex-col gap-1.5 overflow-y-auto text-sm">
+          {data.map((e) => (
+            <li key={e.id} className="flex flex-wrap justify-between gap-x-3">
+              <span>{e.userName} · {e.invoiceNumber ?? t("settings.payments.drawerNoSale")}</span>
+              <time className="tabular text-foreground-muted" dateTime={e.createdAt}>{new Date(e.createdAt).toLocaleString()}</time>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }

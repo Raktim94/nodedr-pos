@@ -1,6 +1,6 @@
 export type Role = "admin" | "cashier" | "franchisor";
 
-export type Permission = "discount" | "returns" | "reports" | "inventory" | "customers" | "orders" | "purchasing";
+export type Permission = "discount" | "returns" | "reports" | "inventory" | "customers" | "orders" | "purchasing" | "drawer";
 
 export interface AuthUser {
   id: number;

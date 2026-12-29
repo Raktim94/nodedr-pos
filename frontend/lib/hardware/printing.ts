@@ -18,11 +18,11 @@ export async function printReceiptDirect(invoiceId: number, via: DirectVia, shop
     await api.post(`/print/${invoiceId}/${via}`, { width: paper });
     return;
   }
-  const doc = await api.get<ReceiptDocument>(`/print/${invoiceId}/document?width=${paper}`);
+  const doc = await api.get<ReceiptDocument>(`/print/${invoiceId}/document?width=${paper}${config.receipt.image && onServer ? "&open=0" : ""}`);
   if (config.receipt.image) {
     const image = await renderReceipt(doc.blocks, paper);
     if (onServer) {
-      await api.post("/print/raster", { via, width: image.width, height: image.height, data: toBase64(image.pixels), drawer: doc.drawer });
+      await api.post("/print/raster", { via, width: image.width, height: image.height, data: toBase64(image.pixels), drawer: true, invoiceId });
     } else if (isBrowserVia(via)) {
       await writeDevice(via, "receipt", rasterBytes(image.pixels, image.width, doc.drawer), config.receipt);
     }
@@ -31,10 +31,15 @@ export async function printReceiptDirect(invoiceId: number, via: DirectVia, shop
   }
 }
 
-export async function kickDrawer(via: DirectVia | "browser", config: HardwareConfig = loadHardware()) {
+// Opens the drawer: with invoiceId the one automatic open of a new cash bill,
+// without it a manual open, which needs the "drawer" permission. The server
+// decides and records it either way.
+export async function kickDrawer(via: DirectVia | "browser", invoiceId?: number, config: HardwareConfig = loadHardware()) {
   // With browser-dialog printing the drawer hangs off the server's USB printer.
-  if (isBrowserVia(via)) await writeDevice(via, "receipt", DRAWER_KICK, config.receipt);
-  else await api.post("/print/drawer", { via: via === "network" ? "network" : "usb" });
+  if (isBrowserVia(via)) {
+    const { opened } = await api.post<{ opened?: boolean }>("/print/drawer", { via: "device", invoiceId });
+    if (opened !== false) await writeDevice(via, "receipt", DRAWER_KICK, config.receipt);
+  } else await api.post("/print/drawer", { via: via === "network" ? "network" : "usb", invoiceId });
 }
 
 export async function printTest(via: DirectVia, config: HardwareConfig) {

@@ -26,7 +26,7 @@ product). A product without a SKU is invisible to the API and MCP.
 | --- | --- |
 | `GET /products?limit=200&offset=0&updatedSince=ISO&q=` | Paginated (≤500), incremental; `X-Total-Count` header; each row has `stock` and `available` (stock minus open-order reservations) |
 | `GET /products/:skuOrBarcode` | One product |
-| `PATCH /products/:sku/stock` | `{delta}` or `{set}`, optional `idempotencyKey` |
+| `PATCH /products/:sku/stock` | `{delta}` or `{set}`, optional `idempotencyKey` (stored 30 days per API key, so a retry is applied once even after a restart; the same key with a different request is `409`) |
 | `POST /bills` | `{externalRef, customer:{name,phone}, items:[{sku\|barcode, quantity, serials?}] (`serials` = the IMEI of each unit, only for products flagged IMEI-tracked, only when the feature is on), paymentMethod, amountPaid, discountType, discountValue}` → `201 {invoice, receiptUrl}`. **Idempotent on `externalRef`** (a repeat returns the first bill, `200`, `deduplicated:true`). UPI/CARD are paid in full; CASH uses `amountPaid` (a shortfall needs a customer phone and becomes their due) |
 | `GET /bills/:invoiceNumberOrExternalRef` | Only bills made with this key |
 | `GET /bills/:ref/pdf?layout=a4\|receipt` | PDF bill |

@@ -109,7 +109,7 @@ function requireAdmin(req, res, next) {
 // Granular rights for non-admins (see User.permissions). Admins pass every
 // check; a franchisor is read-only everywhere and so only ever passes
 // 'reports'. Usage: router.post('/x', requirePerm('returns'), handler).
-const PERMISSIONS = ['discount', 'returns', 'reports', 'inventory', 'customers', 'orders', 'purchasing'];
+const PERMISSIONS = ['discount', 'returns', 'reports', 'inventory', 'customers', 'orders', 'purchasing', 'drawer'];
 function hasPerm(user, perm) {
   if (!user) return false;
   if (user.role === 'admin') return true;

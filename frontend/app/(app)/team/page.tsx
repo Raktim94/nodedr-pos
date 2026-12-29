@@ -22,6 +22,7 @@ const PERMS: { key: Permission; label: TranslationKey; hint: TranslationKey | ""
   { key: "customers", label: "team.perm.customers", hint: "" },
   { key: "orders", label: "team.perm.orders", hint: "team.perm.ordersHint" },
   { key: "purchasing", label: "team.perm.purchasing", hint: "team.perm.purchasingHint" },
+  { key: "drawer", label: "team.perm.drawer", hint: "team.perm.drawerHint" },
   { key: "reports", label: "team.perm.reports", hint: "team.perm.reportsHint" },
 ];
 const PASTELS = ["#e8f3ea", "#fdf0d5", "#e3eef9", "#f6e3ee", "#ece6f7", "#e0f3f0"];

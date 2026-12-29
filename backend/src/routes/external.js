@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
@@ -94,27 +95,24 @@ const stockSchema = z
     set: z.number().min(0).max(1_000_000).optional(),
     // Optional: makes a retried call (e.g. a webhook handler retrying after
     // a timeout) safe to send again without double-applying the change.
-    // Kept in-memory only (see idempotencyCache below) — cheap and correct
-    // for this app's single-process deployment; a repeat after a backend
-    // restart re-applies once, which is an acceptable, documented edge case.
+    // Stored in the database for 30 days, per API key.
     idempotencyKey: z.string().trim().min(1).max(200).optional(),
   })
   .refine((d) => (d.delta !== undefined) !== (d.set !== undefined), {
     message: 'Send exactly one of "delta" or "set"',
   });
 
-// Idempotency cache: idempotencyKey -> { status, body, expiresAt }. Cleared
-// lazily on each write rather than a background timer, matching the
-// in-memory pattern already used for login/password-confirm throttling
-// elsewhere in this codebase (see middleware/auth.js).
-const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
-const idempotencyCache = new Map();
+const IDEMPOTENCY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-function pruneIdempotencyCache() {
-  const now = Date.now();
-  for (const [key, entry] of idempotencyCache) {
-    if (entry.expiresAt < now) idempotencyCache.delete(key);
-  }
+const requestHash = (sku, delta, set) => crypto.createHash('sha256').update(JSON.stringify([sku, delta ?? null, set ?? null])).digest('hex');
+
+// The stored answer for a key already used, or null. The same key with a
+// different request is a client bug and is refused rather than answered.
+async function replay(db, apiKeyId, key, hash) {
+  const prior = await db.idempotencyKey.findUnique({ where: { apiKeyId_key: { apiKeyId, key } } });
+  if (!prior) return null;
+  if (prior.requestHash !== hash) throw httpError('That idempotencyKey was already used for a different request', 409);
+  return JSON.parse(prior.response);
 }
 
 // PATCH /api/external/products/:sku/stock — an external system reporting
@@ -130,43 +128,47 @@ router.patch('/products/:sku/stock', requireApiKey({ scope: 'stock:write' }), as
   }
   const { delta, set, idempotencyKey } = parsed.data;
 
-  pruneIdempotencyCache();
-  if (idempotencyKey && idempotencyCache.has(idempotencyKey)) {
-    const cached = idempotencyCache.get(idempotencyKey);
-    return res.status(cached.status).json(cached.body);
-  }
+  const hash = requestHash(req.params.sku, delta, set);
+  const apiKeyId = req.apiKey.id;
 
   try {
-    const updated = await prisma.$transaction(async (tx) => {
+    let replayed = null;
+    const body = await prisma.$transaction(async (tx) => {
+      if (idempotencyKey) {
+        await tx.idempotencyKey.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - IDEMPOTENCY_TTL_MS) } } });
+        replayed = await replay(tx, apiKeyId, idempotencyKey, hash);
+        if (replayed) return replayed;
+      }
       const product = await tx.product.findUnique({ where: { sku: req.params.sku } });
       if (!product) throw httpError('No product linked to that SKU', 404);
 
       const nextStock = set !== undefined ? set : product.stock + delta;
-      return writeStockLevel(
+      const updated = await writeStockLevel(
         tx,
         product,
         nextStock,
         `Insufficient stock for "${product.name}" (have ${product.stock}, requested change ${delta ?? `set ${set}`})`
       );
+      const result = publicProduct(updated);
+      // Stored in the same transaction as the stock change: both or neither.
+      if (idempotencyKey) await tx.idempotencyKey.create({ data: { apiKeyId, key: idempotencyKey, requestHash: hash, response: JSON.stringify(result) } });
+      return result;
     });
 
-    const body = publicProduct(updated);
-    if (idempotencyKey) {
-      idempotencyCache.set(idempotencyKey, { status: 200, body, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
-    }
     // Broadcast the new stock level to every OTHER integration's webhook
     // (including this same one — harmless, since a webhook receiver should
     // treat "set stock to N" as idempotent by SKU regardless of source).
-    notifyStockChange([{ sku: updated.sku, stock: updated.stock }]);
+    if (!replayed) notifyStockChange([{ sku: body.sku, stock: body.stock }]);
     res.json(body);
   } catch (err) {
+    // Two requests with one key at the same moment: the loser rolled back.
+    if (err.code === 'P2002' && idempotencyKey) {
+      const winner = await replay(prisma, apiKeyId, idempotencyKey, hash).catch(() => null);
+      if (winner) return res.json(winner);
+    }
     const status = err.status || 500;
     if (status === 500) console.error(err);
-    const body = { error: err.message || 'Stock update failed' };
-    if (idempotencyKey && status < 500) {
-      idempotencyCache.set(idempotencyKey, { status, body, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
-    }
-    res.status(status).json(body);
+    res.status(status).json({ error: status === 500 ? 'Stock update failed' : err.message });
   }
 });
 
