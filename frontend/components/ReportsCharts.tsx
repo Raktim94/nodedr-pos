@@ -6,6 +6,7 @@
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useTranslation } from "@/components/I18nProvider";
 import type { Overview } from "@/hooks/useReports";
+import { formatAmount } from "@/lib/format";
 
 const COLORS = ["#176c45", "#3d9a69", "#bfe8ce", "#d89a43", "#7aa88f", "#0d3b28", "#a8c9b4"];
 
@@ -31,7 +32,7 @@ export function RevenueArea({ data, sym }: { data: Overview["daily"]; sym: strin
               active && payload?.length ? (
                 <div className="rounded-xl border border-border bg-surface px-3 py-2 text-xs shadow-lg">
                   <p className="font-medium">{String(payload[0].payload.label)}</p>
-                  <p className="tabular text-foreground-muted">{sym} {Number(payload[0].payload.revenue).toFixed(2)} · {payload[0].payload.bills} {t("reportsCharts.billsLabel")}</p>
+                  <p className="tabular text-foreground-muted">{sym} {formatAmount(Number(payload[0].payload.revenue))} · {payload[0].payload.bills} {t("reportsCharts.billsLabel")}</p>
                 </div>
               ) : null
             }
@@ -54,7 +55,7 @@ export function CategoryDonut({ data }: { data: { name: string; value: number }[
               <Cell key={i} fill={COLORS[i % COLORS.length]} />
             ))}
           </Pie>
-          <Tooltip formatter={(v) => Number(v).toFixed(2)} />
+          <Tooltip formatter={(v) => formatAmount(Number(v))} />
         </PieChart>
       </ResponsiveContainer>
     </div>

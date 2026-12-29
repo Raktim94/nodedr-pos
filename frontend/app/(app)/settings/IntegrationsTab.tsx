@@ -36,7 +36,7 @@ curl -X POST ${origin}/api/external/bills \
   -H "Authorization: Bearer nk_live_…" -H "Content-Type: application/json" \
   -d '{"externalRef":"order-1001","customer":{"name":"Asha","phone":"9999900000"},
        "items":[{"sku":"PHONE-1","quantity":1,"serials":["490154203237518"]}],
-       "paymentMethod":"UPI"}'
+       "paymentMethod":"CARD"}'
 
 # download the PDF bill      GET /api/external/bills/order-1001/pdf?layout=a4
 # live stock (incremental)   GET /api/external/products?updatedSince=2026-01-01T00:00:00Z

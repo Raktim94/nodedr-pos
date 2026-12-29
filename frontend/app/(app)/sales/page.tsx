@@ -16,6 +16,7 @@ import { paymentMethodLabel } from "@/lib/enumLabels";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
 import { ApiError } from "@/lib/api";
 import type { RefundMethod } from "@/lib/types";
+import { usePaymentMethods } from "@/hooks/usePaymentMethods";
 
 export default function SalesPage() {
   const [search, setSearch] = useState("");
@@ -96,6 +97,7 @@ function InvoiceDrawer({ id, sym, onClose }: { id: number; sym: string; onClose:
   const money = (n: number) => formatMoney(n, sym);
 
   const [returnQty, setReturnQty] = useState<Record<number, number>>({});
+  const methods = usePaymentMethods();
   const [refundMethod, setRefundMethod] = useState<RefundMethod>("CASH");
 
   // Quantity already returned per invoice item, summed across every past
@@ -265,9 +267,9 @@ function InvoiceDrawer({ id, sym, onClose }: { id: number; sym: string; onClose:
                       onChange={(e) => setRefundMethod(e.target.value as RefundMethod)}
                       className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground"
                     >
-                      <option value="CASH">{t("sales.refundCash")}</option>
-                      <option value="UPI">{t("sales.refundUpi")}</option>
-                      <option value="CARD">{t("sales.refundCard")}</option>
+                      {methods.map((m) => (
+                        <option key={m.code} value={m.code}>{t("sales.refundBy", { method: m.label })}</option>
+                      ))}
                       <option value="DUE_ADJUST" disabled={!invoice.customerId}>
                         {t("sales.adjustDue")}
                       </option>

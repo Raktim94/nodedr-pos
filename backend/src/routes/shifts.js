@@ -2,25 +2,29 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, hasPerm } = require('../middleware/auth');
-const { round2 } = require('../lib/pricing');
+const { roundMoney } = require('../lib/money');
 
+const { getSettings } = require('../lib/settings');
 const router = express.Router();
+const { salesShares, tendersOf } = require('../lib/tenders');
+
 router.use(requireAuth);
 
 // Cash that should physically be in the drawer for a shift: opening float,
 // plus cash taken on cash bills (net of what was applied from the old due),
 // minus cash paid out as refunds, plus/minus manual pay-in / pay-out.
 async function shiftTotals(shift) {
+  await getSettings(); // sets the currency's decimals
   const invoices = await prisma.invoice.findMany({
     where: { shiftId: shift.id },
-    select: { paymentMethod: true, amountPaid: true, previousDuePaid: true, refundValue: true, refundMode: true, totalAmount: true },
+    include: { payments: true },
   });
   let cashSales = 0;
   let cashRefunds = 0;
   const byMethod = {};
   for (const i of invoices) {
-    byMethod[i.paymentMethod] = round2((byMethod[i.paymentMethod] || 0) + i.totalAmount);
-    if (i.paymentMethod === 'CASH') cashSales += i.amountPaid + i.previousDuePaid;
+    for (const share of salesShares(i)) byMethod[share.method] = roundMoney((byMethod[share.method] || 0) + share.amount);
+    for (const t of tendersOf(i)) if (t.method === 'CASH') cashSales += t.amount;
     if (i.refundMode === 'CASH') cashRefunds += i.refundValue;
   }
   // Cash that moved without a bill: returns from the Sales page and dues collected.
@@ -31,15 +35,15 @@ async function shiftTotals(shift) {
   const movements = await prisma.shiftMovement.findMany({ where: { shiftId: shift.id }, orderBy: { id: 'asc' } });
   const cashIn = movements.filter((m) => m.type === 'IN').reduce((s, m) => s + m.amount, 0);
   const cashOut = movements.filter((m) => m.type === 'OUT').reduce((s, m) => s + m.amount, 0);
-  const expectedCash = round2(shift.openingFloat + cashSales + duesCollected - cashRefunds + cashIn - cashOut);
+  const expectedCash = roundMoney(shift.openingFloat + cashSales + duesCollected - cashRefunds + cashIn - cashOut);
   return {
     bills: invoices.length,
     salesByMethod: byMethod,
-    cashSales: round2(cashSales),
-    duesCollected: round2(duesCollected),
-    cashRefunds: round2(cashRefunds),
-    cashIn: round2(cashIn),
-    cashOut: round2(cashOut),
+    cashSales: roundMoney(cashSales),
+    duesCollected: roundMoney(duesCollected),
+    cashRefunds: roundMoney(cashRefunds),
+    cashIn: roundMoney(cashIn),
+    cashOut: roundMoney(cashOut),
     expectedCash,
     movements,
   };
@@ -89,7 +93,7 @@ router.post('/close', async (req, res) => {
       closedAt: new Date(),
       closingCounted: parsed.data.closingCounted,
       expectedCash: totals.expectedCash,
-      variance: round2(parsed.data.closingCounted - totals.expectedCash),
+      variance: roundMoney(parsed.data.closingCounted - totals.expectedCash),
       note: parsed.data.note || null,
     },
   });

@@ -1,10 +1,10 @@
-const { round2 } = require('./pricing');
+const { roundMoney } = require('./money');
 
 // What a bill nets to once returns and spent store credit are taken off the
 // sale. Positive net = what the customer still pays; negative = owed back.
 function netOfSale({ saleTotal, returnValue, creditApplied }) {
-  const netBill = round2(saleTotal - returnValue - creditApplied);
-  return { netBill, payable: round2(Math.max(0, netBill)), grossRefund: round2(Math.max(0, -netBill)) };
+  const netBill = roundMoney(saleTotal - returnValue - creditApplied);
+  return { netBill, payable: roundMoney(Math.max(0, netBill)), grossRefund: roundMoney(Math.max(0, -netBill)) };
 }
 
 // Every source of money on the bill (cash tendered, and any gross refund from
@@ -14,18 +14,18 @@ function netOfSale({ saleTotal, returnValue, creditApplied }) {
 // than the purchase fund an old-due clearance with no fresh cash changing hands.
 // Frontend mirror: frontend/lib/settle.ts.
 function allocateTender({ payable, grossRefund, duePaidIntent, tenderedCash }) {
-  const pool = round2(tenderedCash + grossRefund);
-  const amountPaid = round2(Math.min(pool, payable));
-  const afterGoods = round2(Math.max(0, pool - amountPaid));
-  const previousDuePaid = round2(Math.min(duePaidIntent, afterGoods));
-  const leftover = round2(Math.max(0, afterGoods - previousDuePaid));
+  const pool = roundMoney(tenderedCash + grossRefund);
+  const amountPaid = roundMoney(Math.min(pool, payable));
+  const afterGoods = roundMoney(Math.max(0, pool - amountPaid));
+  const previousDuePaid = roundMoney(Math.min(duePaidIntent, afterGoods));
+  const leftover = roundMoney(Math.max(0, afterGoods - previousDuePaid));
   return {
     amountPaid,
     previousDuePaid,
     changeDue: grossRefund > 0 ? 0 : leftover,
     refundValue: grossRefund > 0 ? leftover : 0,
     // Paying short of the payable becomes a new due.
-    dueAmount: round2(Math.max(0, payable - amountPaid)),
+    dueAmount: roundMoney(Math.max(0, payable - amountPaid)),
   };
 }
 

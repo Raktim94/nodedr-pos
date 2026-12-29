@@ -1,11 +1,12 @@
 const express = require('express');
 const prisma = require('../lib/prisma');
 const { requireAuth, requirePerm, verifyPassword, hasPerm } = require('../middleware/auth');
-const { round2 } = require('../lib/pricing');
+const { roundMoney } = require('../lib/money');
 const { checkoutSchema, performCheckout } = require('../lib/checkout');
 
 const { invoiceFor } = require('../lib/serialize');
 const { csvCell } = require('../lib/format');
+const { salesShares } = require('../lib/tenders');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -59,12 +60,12 @@ router.get('/summary', requirePerm('reports'), async (req, res) => {
     prisma.return.aggregate({ where: { createdAt: { gte: start } }, _sum: { totalRefund: true } }),
     prisma.return.aggregate({ _sum: { totalRefund: true } }),
   ]);
-  const todaysRevenue = round2(todays.reduce((s, i) => s + i.totalAmount, 0) - (todayReturns._sum.totalRefund || 0));
+  const todaysRevenue = roundMoney(todays.reduce((s, i) => s + i.totalAmount, 0) - (todayReturns._sum.totalRefund || 0));
   res.json({
     todaysCount: todays.length,
     todaysRevenue,
     totalSales: all._count,
-    totalRevenue: round2((all._sum.totalAmount || 0) - (allReturns._sum.totalRefund || 0)),
+    totalRevenue: roundMoney((all._sum.totalAmount || 0) - (allReturns._sum.totalRefund || 0)),
   });
 });
 
@@ -89,7 +90,7 @@ router.get('/analytics', requirePerm('reports'), async (req, res) => {
   since.setDate(since.getDate() - 13);
   since.setHours(0, 0, 0, 0);
 
-  const [recent, returned, topItems, byMethod, returnedItems, returnsWithSale] = await Promise.all([
+  const [recent, returned, topItems, byMethod, returnedItems, returnsWithSale, splitBills] = await Promise.all([
     prisma.invoice.findMany({
       where: { createdAt: { gte: since } },
       select: { createdAt: true, totalAmount: true, paymentMethod: true },
@@ -105,7 +106,8 @@ router.get('/analytics', requirePerm('reports'), async (req, res) => {
       _count: true,
     }),
     prisma.returnItem.groupBy({ by: ['productId', 'name'], _sum: { quantity: true, refundAmount: true } }),
-    prisma.return.findMany({ select: { totalRefund: true, invoice: { select: { paymentMethod: true, totalAmount: true, id: true } } } }),
+    prisma.return.findMany({ select: { totalRefund: true, invoice: { select: { paymentMethod: true, totalAmount: true, id: true, payments: true } } } }),
+    prisma.invoice.findMany({ where: { paymentMethod: 'SPLIT' }, select: { paymentMethod: true, totalAmount: true, payments: true } }),
   ]);
 
   const trendMap = new Map();
@@ -119,20 +121,20 @@ router.get('/analytics', requirePerm('reports'), async (req, res) => {
     const key = localDateKey(inv.createdAt);
     const bucket = trendMap.get(key);
     if (bucket) {
-      bucket.revenue = round2(bucket.revenue + inv.totalAmount);
+      bucket.revenue = roundMoney(bucket.revenue + inv.totalAmount);
       bucket.count += 1;
     }
   }
 
   for (const r of returned) {
     const bucket = trendMap.get(localDateKey(r.createdAt));
-    if (bucket) bucket.revenue = round2(bucket.revenue - r.totalRefund);
+    if (bucket) bucket.revenue = roundMoney(bucket.revenue - r.totalRefund);
   }
 
   res.json({
     trend: Array.from(trendMap.values()),
     topProducts: netTopProducts(topItems, returnedItems),
-    paymentMethods: netPaymentMethods(byMethod, returnsWithSale),
+    paymentMethods: netPaymentMethods(byMethod, returnsWithSale, splitBills),
   });
 });
 
@@ -144,7 +146,7 @@ function netTopProducts(sold, returned) {
     .map((r) => ({
       name: r.name,
       quantity: Math.round(((r._sum.quantity || 0) - (back.get(key(r))?.quantity || 0)) * 1000) / 1000,
-      revenue: round2((r._sum.total || 0) - (back.get(key(r))?.refundAmount || 0)),
+      revenue: roundMoney((r._sum.total || 0) - (back.get(key(r))?.refundAmount || 0)),
     }))
     .filter((r) => r.quantity > 0)
     .sort((a, b) => b.quantity - a.quantity)
@@ -152,23 +154,38 @@ function netTopProducts(sold, returned) {
 }
 
 // The payment mix after returns, counted against how the original bill was
-// paid. A bill refunded in full drops out of the count as well.
-function netPaymentMethods(byMethod, returns) {
-  const mix = new Map(byMethod.map((m) => [m.paymentMethod, { count: m._count, revenue: m._sum.totalAmount || 0 }]));
+// paid; a split bill is shared between its methods. A bill refunded in full
+// drops out of the count as well.
+function netPaymentMethods(byMethod, returns, splitBills) {
+  const mix = new Map(byMethod.filter((m) => m.paymentMethod !== 'SPLIT').map((m) => [m.paymentMethod, { count: m._count, revenue: m._sum.totalAmount || 0 }]));
+  const entry = (method) => {
+    if (!mix.has(method)) mix.set(method, { count: 0, revenue: 0 });
+    return mix.get(method);
+  };
+  for (const bill of splitBills) {
+    for (const share of salesShares(bill)) {
+      const m = entry(share.method);
+      m.count += 1;
+      m.revenue += share.amount;
+    }
+  }
   const perBill = new Map();
   for (const r of returns) {
-    const entry = perBill.get(r.invoice.id) ?? { ...r.invoice, refunded: 0 };
-    entry.refunded += r.totalRefund;
-    perBill.set(r.invoice.id, entry);
+    const bill = perBill.get(r.invoice.id) ?? { ...r.invoice, refunded: 0 };
+    bill.refunded += r.totalRefund;
+    perBill.set(r.invoice.id, bill);
   }
   for (const bill of perBill.values()) {
-    const m = mix.get(bill.paymentMethod);
-    if (!m) continue;
-    m.revenue -= bill.refunded;
-    if (bill.refunded + 0.005 >= bill.totalAmount) m.count -= 1;
+    const full = bill.refunded + 0.0005 >= bill.totalAmount;
+    for (const share of salesShares(bill)) {
+      const m = mix.get(share.method);
+      if (!m) continue;
+      m.revenue -= bill.totalAmount > 0 ? (bill.refunded * share.amount) / bill.totalAmount : 0;
+      if (full) m.count -= 1;
+    }
   }
   return [...mix]
-    .map(([method, m]) => ({ method, count: m.count, revenue: round2(m.revenue) }))
+    .map(([method, m]) => ({ method, count: m.count, revenue: roundMoney(m.revenue) }))
     .filter((m) => m.count > 0 || m.revenue > 0);
 }
 
@@ -186,7 +203,7 @@ router.get('/export.csv', requirePerm('reports'), async (req, res) => {
     if (req.query.from) where.createdAt.gte = bound(req.query.from, false);
     if (req.query.to) where.createdAt.lte = bound(req.query.to, true);
   }
-  const invoices = await prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' } });
+  const invoices = await prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' }, include: { payments: true } });
 
   const header = [
     'Invoice Number',
@@ -207,7 +224,7 @@ router.get('/export.csv', requirePerm('reports'), async (req, res) => {
     localDateTime(inv.createdAt), // shop time, the same clock the from/to filter uses
     inv.customerName,
     inv.customerPhone || '',
-    inv.paymentMethod,
+    inv.payments.length ? inv.payments.map((p) => `${p.method} ${p.amount}`).join(' + ') : inv.paymentMethod,
     inv.subtotal,
     inv.discountAmount,
     inv.taxAmount,
@@ -226,7 +243,7 @@ router.get('/export.csv', requirePerm('reports'), async (req, res) => {
 router.get('/:id', async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid invoice id' });
-  const invoice = await prisma.invoice.findUnique({ where: { id }, include: { items: true } });
+  const invoice = await prisma.invoice.findUnique({ where: { id }, include: { items: true, payments: true } });
   if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
   res.json(invoiceFor(req.user, invoice));
 });

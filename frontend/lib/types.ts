@@ -1,3 +1,4 @@
+import type { TaxClass } from "./tax";
 export type Role = "admin" | "cashier" | "franchisor";
 
 export type Permission = "discount" | "returns" | "reports" | "inventory" | "customers" | "orders" | "purchasing" | "drawer";
@@ -18,6 +19,24 @@ export interface HardwareSettings {
   scaleBarcodes: string[];
 }
 
+export interface PaymentMethodOption {
+  code: string;
+  label: string;
+}
+
+export interface CountryPack {
+  code: string;
+  name: string;
+  currencyCode: string;
+  taxName: string;
+  taxIdLabel: string;
+  taxMode: "inclusive" | "exclusive";
+  taxRounding: "line" | "invoice";
+  taxClasses: TaxClass[];
+  cashRounding: number;
+  paymentMethods: PaymentMethodOption[];
+}
+
 export interface ShopSettings {
   id: number;
   shopName: string;
@@ -30,6 +49,15 @@ export interface ShopSettings {
   email: string | null;
   currencyCode: string;
   currencySymbol: string;
+  region: string;
+  decimals: number;
+  taxName: string;
+  taxIdLabel: string;
+  taxMode: "inclusive" | "exclusive";
+  taxRounding: "line" | "invoice";
+  taxClasses: TaxClass[];
+  cashRounding: number;
+  paymentMethods: PaymentMethodOption[];
   gstEnabled: boolean;
   gstNumber: string | null;
   panNumber: string | null;
@@ -73,6 +101,7 @@ export interface Product {
   purchasePrice: number;
   sellingPrice: number;
   taxRate: number;
+  taxClass: string | null;
   discountType: "percent" | "amount" | null;
   discountValue: number;
   stock: number;
@@ -120,8 +149,14 @@ export interface Customer {
   creditBalance: number;
   visits: number;
   gstin: string | null;
+  taxExempt: boolean;
   cardUid: string | null;
   createdAt: string;
+}
+
+export interface InvoicePayment {
+  method: string;
+  amount: number;
 }
 
 export interface InvoiceItem {
@@ -169,6 +204,7 @@ export interface Invoice {
   payAmount?: number | null;
   createdAt: string;
   items: InvoiceItem[];
+  payments?: InvoicePayment[];
 }
 
 export interface CartItem {
@@ -178,9 +214,11 @@ export interface CartItem {
   serials?: string[];
 }
 
-export type PaymentMethod = "CASH" | "UPI" | "CARD";
+/** A payment method code: CASH, CARD, UPI or one the shop added. */
+export type PaymentMethod = string;
 
-export type RefundMethod = "CASH" | "UPI" | "CARD" | "DUE_ADJUST";
+/** A payment method code, or DUE_ADJUST. */
+export type RefundMethod = string;
 
 export interface ReturnItem {
   id: number;

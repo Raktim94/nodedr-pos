@@ -21,6 +21,8 @@ const { escposQr } = require('./verifactu/qr');
 
 const { formatMoney } = require('./format');
 const { usesSpanishInvoices } = require('./region');
+const { roundMoney } = require('./money');
+const { taxRows, paidRows, itemTaxName, taxIdLabel, billDate } = require('./billRows');
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -135,9 +137,9 @@ function buildReceiptDoc({ shop, invoice, symbol }) {
   if (cityState) center(cityState);
   if (shop.phone) center(`Ph: ${shop.phone}`);
   if (es && shop.vfNif) center(`NIF: ${shop.vfNif}`);
-  else if (shop.gstEnabled && shop.gstNumber) center(`GSTIN: ${shop.gstNumber}`);
+  else if (shop.gstEnabled && shop.gstNumber) center(`${taxIdLabel(shop)}: ${shop.gstNumber}`);
   rule();
-  text(date.toLocaleString());
+  text(billDate(shop, date));
   text(`Bill: #${invoice.invoiceNumber}`);
   text(`Cust: ${invoice.customerName || 'Walk-in Customer'}${invoice.customerPhone ? ` - ${invoice.customerPhone}` : ''}`, { wrap: true });
   rule();
@@ -153,7 +155,7 @@ function buildReceiptDoc({ shop, invoice, symbol }) {
     const qty = `${item.quantity}${item.unit ? ` ${item.unit}` : ''}`;
     row(`  ${qty} x ${money(item.price)}`, money(item.price * item.quantity));
     if (shop.gstEnabled && shop.showGst && item.taxRate > 0) {
-      text(`  ${es ? 'IVA' : 'GST'} @ ${item.taxRate}%`);
+      text(`  ${itemTaxName(shop)} @ ${item.taxRate}%`);
     }
     for (const s of item.serials || []) text(`  S/N ${s.serial}`);
   }
@@ -164,22 +166,14 @@ function buildReceiptDoc({ shop, invoice, symbol }) {
     const label = invoice.discountType === 'percent' ? `Discount (${invoice.discountValue}%)` : 'Discount';
     row(label, `-${money(invoice.discountAmount)}`);
   }
-  if (shop.gstEnabled && invoice.taxAmount > 0) {
-    if (es) {
-      row('IVA (incl.)', money(invoice.taxAmount));
-    } else {
-      const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-      row('CGST (incl.)', money(half));
-      row('SGST (incl.)', money(invoice.taxAmount - half));
-    }
-  }
+  for (const [label, amount] of taxRows(shop, invoice)) row(label, amount < 0 ? `-${money(-amount)}` : money(amount));
   if (invoice.loyaltyDiscount > 0) {
     row(`Loyalty (${invoice.pointsRedeemed} pts)`, `-${money(invoice.loyaltyDiscount)}`);
   }
   if (invoice.returnValue > 0) row('Returns', `-${money(invoice.returnValue)}`);
   if (invoice.creditApplied > 0) row('Store credit used', `-${money(invoice.creditApplied)}`);
 
-  const payable = Math.max(0, Math.round((invoice.totalAmount - invoice.returnValue - invoice.creditApplied) * 100) / 100);
+  const payable = Math.max(0, roundMoney(invoice.totalAmount - invoice.returnValue - invoice.creditApplied));
   const hasRefund = invoice.refundValue > 0;
   if (hasRefund && invoice.previousDuePaid > 0) {
     row('Old Due Cleared', `-${money(invoice.previousDuePaid)}`);
@@ -195,7 +189,7 @@ function buildReceiptDoc({ shop, invoice, symbol }) {
 
   if (!hasRefund) {
     rule();
-    row(`Paid (${invoice.paymentMethod})`, money(invoice.amountPaid));
+    for (const [label, amount] of paidRows(shop, invoice)) row(label, money(amount));
     if (invoice.previousDuePaid > 0) {
       row('Old Due Cleared', money(invoice.previousDuePaid));
       row('Total Collected', money(invoice.amountPaid + invoice.previousDuePaid));

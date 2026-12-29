@@ -41,6 +41,7 @@ function buildProductSchema(t: TranslateFn) {
     purchasePrice: z.number().min(0, t("productModal.errMin0")),
     sellingPrice: z.number().min(0, t("productModal.errMin0")),
     taxRate: z.number().min(0).max(100),
+    taxClass: z.string().optional(),
     discountType: z.enum(["percent", "amount"]).nullable(),
     discountValue: z.number().min(0, t("productModal.errMin0")),
     stock: z.number().min(0, t("productModal.errMin0")),
@@ -103,6 +104,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
       purchasePrice: product?.purchasePrice ?? 0,
       sellingPrice: product?.sellingPrice ?? 0,
       taxRate: product?.taxRate ?? shop?.defaultTaxRate ?? 0,
+      taxClass: product?.taxClass ?? "",
       discountType: product?.discountType ?? null,
       discountValue: product?.discountValue ?? 0,
       stock: product?.stock ?? 0,
@@ -130,7 +132,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
 
   async function onSubmit(values: ProductForm) {
     try {
-      const payload: ProductInput = { ...values };
+      const payload: ProductInput = { ...values, taxClass: values.taxClass || null };
       if (newImage !== undefined) payload.image = newImage;
       else if (onlineImage) payload.imageUrl = onlineImage;
       if (mode === "edit" && product) {
@@ -268,7 +270,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
             <Field label={t("productModal.category")} list="category-options" {...register("category")} />
             <Select label={t("productModal.unit")} options={unitOptions} {...register("unit")} />
           </div>
-          {gst && <Field label={t("productModal.hsn")} list="hsn-options" {...register("hsn")} />}
+          {gst && shop?.region === "IN" && <Field label={t("productModal.hsn")} list="hsn-options" {...register("hsn")} />}
           <datalist id="category-options">
             {categoryOptions.map((c) => (
               <option key={c} value={c} />
@@ -341,7 +343,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
             />
             {gst && (
               <Field
-                label={t("productModal.gstRate")}
+                label={shop?.region === "IN" ? t("productModal.gstRate") : t("productModal.taxRate", { name: shop?.taxName ?? "Tax" })}
                 type="number"
                 min={0}
                 step="0.01"
@@ -350,7 +352,14 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
               />
             )}
           </div>
-          {gst && (
+          {gst && Boolean(shop?.taxClasses.length) && (
+            <Select
+              label={t("productModal.taxClass")}
+              options={[{ value: "", label: t("productModal.singleRate") }, ...(shop?.taxClasses ?? []).map((c) => ({ value: c.code, label: c.name }))]}
+              {...register("taxClass")}
+            />
+          )}
+          {gst && shop?.region === "IN" && (
             <div className="flex flex-wrap gap-1.5">
               {GST_RATES.map((rate) => (
                 <button

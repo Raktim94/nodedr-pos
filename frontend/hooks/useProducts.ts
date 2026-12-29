@@ -15,6 +15,7 @@ export interface ProductInput {
   purchasePrice: number;
   sellingPrice: number;
   taxRate: number;
+  taxClass?: string | null;
   discountType?: "percent" | "amount" | null;
   discountValue?: number;
   stock: number;

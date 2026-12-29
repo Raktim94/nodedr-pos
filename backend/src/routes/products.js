@@ -36,6 +36,7 @@ const fields = {
   purchasePrice: z.number().min(0),
   sellingPrice: z.number().min(0),
   taxRate: z.number().min(0).max(100),
+  taxClass: z.string().trim().max(20).nullable(), // a class from the shop's tax settings
   // A standing per-product discount — either a percent (capped at 100) or a
   // flat currency amount (capped against sellingPrice, checked in the
   // route below since that needs both fields together, not just one).
@@ -54,6 +55,7 @@ const fields = {
 const createSchema = z.object({
   ...fields,
   taxRate: fields.taxRate.default(0),
+  taxClass: fields.taxClass.optional(),
   discountValue: fields.discountValue.default(0),
   stock: fields.stock.default(0),
   trackSerial: fields.trackSerial.default(false),

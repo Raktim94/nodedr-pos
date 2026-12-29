@@ -1,7 +1,7 @@
 {
   "name": "nodedr-pos-desktop",
   "productName": "ShopRetto",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "private": true,
   "description": "Desktop shell for the ShopRetto Microsoft Store edition: starts the local backend and web server, shows the app in a normal window.",
   "author": "Raktim Ranjit <mail@raktimranjit.com> (https://github.com/Raktim94)",

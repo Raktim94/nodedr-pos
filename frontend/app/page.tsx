@@ -16,7 +16,7 @@ import { ReceiptHero } from "@/components/ReceiptHero";
 
 const title = "Free POS Software – Offline, Open Source, No Subscription";
 const description =
-  "ShopRetto is free, open-source point-of-sale software for small retail shops. Runs fully offline, self-hosted on your own machine, no subscription or per-sale fees, with GST-ready billing for India.";
+  "ShopRetto is free, open-source point-of-sale software for small retail shops. Runs fully offline, self-hosted on your own machine, no subscription or per-sale fees, with tax rules for your country.";
 
 export const metadata: Metadata = {
   title,
@@ -41,8 +41,8 @@ const FEATURES = [
   },
   {
     icon: Receipt,
-    title: "GST-ready billing for India",
-    body: "GST-inclusive MRP pricing, per-product HSN/SAC codes, and CGST/SGST breakup on every printed or PDF receipt.",
+    title: "Tax billing for your country",
+    body: "GST, VAT or sales tax, inside your prices or added at the till, broken down on every receipt. India gets HSN/SAC codes and CGST/SGST.",
   },
   {
     icon: ScanBarcode,
@@ -66,7 +66,7 @@ const COMPARISON_ROWS: [string, string, string][] = [
   ["Works without internet", "Yes, fully offline", "Usually requires a live connection"],
   ["Where your data lives", "On your own machine", "Vendor's cloud servers"],
   ["Source code", "Open source (AGPL-3.0), auditable", "Closed source"],
-  ["GST-inclusive Indian pricing", "Built in by default", "Varies, often an add-on"],
+  ["Tax rules by country", "Built in, editable", "Varies, often an add-on"],
 ];
 
 const FAQS = [
@@ -83,8 +83,8 @@ const FAQS = [
     a: "Your data never leaves your premises unless you choose to host it elsewhere yourself. Because the code is open source, you (or anyone) can audit exactly how it handles passwords, pricing, and customer records, rather than trusting a closed-source cloud vendor.",
   },
   {
-    q: "Does ShopRetto support GST billing for Indian retailers?",
-    a: "Yes. Pricing is GST-inclusive by default, matching India's Legal Metrology MRP rules, with per-product HSN/SAC codes and a CGST/SGST breakup shown on every receipt.",
+    q: "Does ShopRetto handle GST, VAT and sales tax?",
+    a: "Yes. Choose your country at setup. Prices can include tax or have it added at the till, with several taxes per item where needed. Indian shops get HSN/SAC codes and a CGST/SGST breakup.",
   },
   {
     q: "What do I need to run this free POS system?",

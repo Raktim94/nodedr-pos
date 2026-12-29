@@ -81,7 +81,7 @@ test('a sale becomes a numbered F2 record; the receipt carries the QR; every pri
   assert.match(html, /Factura simplificada T1-000001/);
   assert.match(html, /QR tributario:/);
   assert.match(html, /<svg[^>]+width="35mm"/);
-  assert.match(html, /IVA \(incl\.\)/);
+  assert.match(html, /IVA 10% \(incl\.\)/);
   assert.doesNotMatch(html, /CGST|SGST/);
   assert.match(html, /NIF: B12345678/);
 

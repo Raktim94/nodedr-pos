@@ -1,3 +1,4 @@
+const { formatMoney } = require('../lib/format');
 const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
@@ -125,7 +126,7 @@ router.get('/share/:invoiceId', async (req, res) => {
   if (!inv || !shop) return res.status(404).json({ error: 'Invoice not found' });
   const base = publicBaseUrl(req);
   const link = receiptUrl(base, inv.id);
-  const text = `Thank you for shopping at ${shop.shopName}!\nBill ${inv.invoiceNumber}: ${shop.currencySymbol} ${inv.totalAmount.toFixed(2)}\nYour receipt: ${link}`;
+  const text = `Thank you for shopping at ${shop.shopName}!\nBill ${inv.invoiceNumber}: ${formatMoney(shop.currencySymbol, inv.totalAmount)}\nYour receipt: ${link}`;
   const phone = withCountryPrefix(shop, String(req.query.phone || inv.customerPhone || '').replace(/\D/g, ''));
   const whatsappUrl = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
   res.json({ whatsappUrl, receiptUrl: link, text, hasPhone: Boolean(phone) });

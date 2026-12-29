@@ -100,7 +100,7 @@ async function createExternalBill(input, apiKey, baseUrl) {
   return { deduplicated, invoice: publicInvoice(invoice), receiptUrl: receiptUrl(baseUrl, invoice.id) };
 }
 
-const billInclude = { items: { include: { serials: { select: { serial: true, warrantyEndsAt: true } }, product: { select: { hsn: true } } } } };
+const billInclude = { payments: true, items: { include: { serials: { select: { serial: true, warrantyEndsAt: true } }, product: { select: { hsn: true } } } } };
 
 // An invoice created by THIS key, found by invoice number or by your own
 // externalRef. A key can never read bills it didn't create — a leaked

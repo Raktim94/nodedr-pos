@@ -13,7 +13,8 @@
 // (payment method, GST invoice, receipt). The cashier can override either way.
 const crypto = require('crypto');
 const prisma = require('./prisma');
-const { round2, effectivePrice } = require('./pricing');
+const { effectivePrice } = require('./pricing');
+const { roundMoney } = require('./money');
 const { r3 } = require('./qty');
 const { performCheckout, checkoutSchema } = require('./checkout');
 const { notifyEvent, notifyStockChange } = require('./webhooks');
@@ -68,7 +69,7 @@ async function createOrder(input) {
       }
       lines.push({ productId: p.id, name: p.name, quantity: it.quantity, price: effectivePrice(p) });
     }
-    const total = round2(lines.reduce((s, l) => s + l.price * l.quantity, 0));
+    const total = roundMoney(lines.reduce((s, l) => s + l.price * l.quantity, 0));
     const order = await tx.order.create({
       data: {
         channel, externalId, dedupScope, fulfilment, pickupCode: pickupCode(), note, paid, paymentRef, apiKeyId, integrationId, total,

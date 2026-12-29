@@ -10,6 +10,9 @@ const { drawQrPdf } = require('./verifactu/qr');
 const { formatMoney } = require('./format');
 const { usesSpanishInvoices } = require('./region');
 const { supportsUpi } = require('./region');
+const { roundMoney } = require('./money');
+const { packOf } = require('./countryPacks');
+const { taxRows, paidRows, itemTaxName, taxIdLabel, methodLabel } = require('./billRows');
 const GREEN = '#0d3b28';
 const MUTED = '#66746b';
 const LINE = '#dfe6df';
@@ -76,7 +79,7 @@ async function buildInvoicePdf({ shop, invoice }) {
     const contact = [shop.phone && `Ph: ${shop.phone}`, shop.email].filter(Boolean).join('  |  ');
     if (contact) doc.text(contact, { width: W * 0.6 });
     if (es && shop.vfNif) doc.text(`NIF: ${shop.vfNif}`, { width: W * 0.6 });
-    else if (shop.gstEnabled && shop.gstNumber) doc.text(`GSTIN: ${shop.gstNumber}`, { width: W * 0.6 });
+    else if (shop.gstEnabled && shop.gstNumber) doc.text(`${taxIdLabel(shop)}: ${shop.gstNumber}`, { width: W * 0.6 });
     if (shop.panNumber) doc.text(`PAN: ${shop.panNumber}`, { width: W * 0.6 });
     const leftEnd = doc.y;
 
@@ -84,7 +87,7 @@ async function buildInvoicePdf({ shop, invoice }) {
     doc.font('Helvetica').fontSize(9).fillColor(MUTED);
     doc.text(`No: ${invoice.invoiceNumber}`, L + W * 0.6, 66, { width: W * 0.4, align: 'right' });
     doc.text(`Date: ${fmtDate(invoice.createdAt || Date.now())}`, { width: W * 0.4, align: 'right', continued: false });
-    doc.text(`Payment: ${invoice.paymentMethod}`, L + W * 0.6, doc.y, { width: W * 0.4, align: 'right' });
+    doc.text(`Payment: ${methodLabel(shop, invoice.paymentMethod)}`, L + W * 0.6, doc.y, { width: W * 0.4, align: 'right' });
 
     let y = Math.max(leftEnd, doc.y) + 14;
     doc.moveTo(L, y).lineTo(R, y).lineWidth(1).strokeColor(LINE).stroke();
@@ -104,7 +107,7 @@ async function buildInvoicePdf({ shop, invoice }) {
       { k: 'hsn', label: 'HSN', w: 62, align: 'left' },
       { k: 'qty', label: 'Qty', w: 48, align: 'right' },
       { k: 'rate', label: 'Rate', w: 70, align: 'right' },
-      { k: 'gst', label: es ? 'IVA' : 'GST', w: 48, align: 'right' },
+      { k: 'gst', label: itemTaxName(shop).length > 8 ? 'Tax' : itemTaxName(shop), w: 48, align: 'right' },
       { k: 'amt', label: 'Amount', w: 80, align: 'right' },
     ];
     const drawHeader = (yy) => {
@@ -169,31 +172,26 @@ async function buildInvoicePdf({ shop, invoice }) {
     };
     trow('Subtotal', money(invoice.subtotal));
     if (invoice.discountAmount > 0) trow(invoice.discountType === 'percent' ? `Discount (${invoice.discountValue}%)` : 'Discount', `- ${money(invoice.discountAmount)}`);
-    if (shop.gstEnabled && invoice.taxAmount > 0) {
-      if (es) {
-        trow('IVA (incl.)', money(invoice.taxAmount));
-      } else {
-        const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-        trow('CGST (incl.)', money(half));
-        trow('SGST (incl.)', money(invoice.taxAmount - half));
-      }
-    }
+    for (const [label, amount] of taxRows(shop, invoice)) trow(label, amount < 0 ? `- ${money(-amount)}` : money(amount));
     if (invoice.loyaltyDiscount > 0) trow(`Loyalty (${invoice.pointsRedeemed} pts)`, `- ${money(invoice.loyaltyDiscount)}`);
     if (invoice.returnValue > 0) trow('Returns', `- ${money(invoice.returnValue)}`);
     if (invoice.creditApplied > 0) trow('Store credit used', `- ${money(invoice.creditApplied)}`);
-    const payable = Math.max(0, Math.round((invoice.totalAmount - invoice.returnValue - invoice.creditApplied) * 100) / 100);
+    const payable = Math.max(0, roundMoney(invoice.totalAmount - invoice.returnValue - invoice.creditApplied));
     doc.moveTo(totalsX, ty).lineTo(R, ty).lineWidth(1).strokeColor(GREEN).stroke();
     ty += 5;
     trow(invoice.returnValue > 0 || invoice.creditApplied > 0 ? 'NET PAYABLE' : 'GRAND TOTAL', money(payable), true);
-    trow(`Paid (${invoice.paymentMethod})`, money(invoice.amountPaid));
+    for (const [label, amount] of paidRows(shop, invoice)) trow(label, money(amount));
     if (invoice.changeDue > 0) trow('Change', money(invoice.changeDue));
     if (invoice.dueAmount > 0) trow('Balance due', money(invoice.dueAmount), true);
 
     // left column beside totals
     let ly = y;
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text('AMOUNT IN WORDS', L, ly);
-    doc.font('Helvetica').fontSize(9).fillColor('#17251d').text(`${sym === 'Rs.' ? 'Rupees' : shop.currencyCode} ${amountInWords(payable)}`, L, ly + 11, { width: W * 0.5 });
-    ly = doc.y + 8;
+    // Indian numbering (lakh, crore), so only on Indian invoices.
+    if (packOf(shop).code === 'IN') {
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(MUTED).text('AMOUNT IN WORDS', L, ly);
+      doc.font('Helvetica').fontSize(9).fillColor('#17251d').text(`${sym === 'Rs.' ? 'Rupees' : shop.currencyCode} ${amountInWords(payable)}`, L, ly + 11, { width: W * 0.5 });
+      ly = doc.y + 8;
+    }
     if (qrPng) {
       doc.image(qrPng, L, ly, { width: 76 });
       doc.font('Helvetica-Bold').fontSize(8).fillColor(GREEN).text('Scan to pay balance', L + 84, ly + 20, { width: 120 });

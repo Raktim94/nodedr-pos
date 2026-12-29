@@ -8,6 +8,7 @@ const verifactu = require('../lib/verifactu/service');
 
 const { getSettings } = require('../lib/settings');
 const { publicBaseUrl } = require('../lib/http');
+const { decimalsFor } = require('../lib/money');
 const router = express.Router();
 
 router.use(rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
@@ -21,7 +22,7 @@ router.get('/receipt/:token', async (req, res) => {
   const [invoice, shop] = await Promise.all([
     prisma.invoice.findUnique({
       where: { id },
-      include: { items: { include: { serials: { select: { serial: true, warrantyEndsAt: true } }, product: { select: { hsn: true } } } } },
+      include: { payments: true, items: { include: { serials: { select: { serial: true, warrantyEndsAt: true } }, product: { select: { hsn: true } } } } },
     }),
     getSettings(),
   ]);
@@ -47,14 +48,14 @@ router.get('/customer/:token', async (req, res) => {
   if (!id) return res.status(404).json({ error: 'Not found' });
   const [customer, shop, announcements, invoices] = await Promise.all([
     prisma.customer.findUnique({ where: { id } }),
-    prisma.shopSettings.findFirst({ select: { shopName: true, currencySymbol: true, loyaltyEnabled: true, phone: true } }),
+    prisma.shopSettings.findFirst({ select: { shopName: true, currencySymbol: true, currencyCode: true, loyaltyEnabled: true, phone: true } }),
     prisma.announcement.findMany({ where: { active: true }, orderBy: { id: 'desc' }, take: 10, select: { title: true, body: true, createdAt: true } }),
     prisma.invoice.findMany({ where: { customerId: id }, orderBy: { id: 'desc' }, take: 20, select: { id: true, invoiceNumber: true, totalAmount: true, createdAt: true } }),
   ]);
   if (!customer || !shop) return res.status(404).json({ error: 'Not found' });
   const base = publicBaseUrl(req);
   res.json({
-    shop,
+    shop: { ...shop, decimals: decimalsFor(shop.currencyCode) },
     customer: { name: customer.name, loyaltyPoints: customer.loyaltyPoints, totalDue: customer.totalDue, creditBalance: customer.creditBalance, visits: customer.visits },
     announcements,
     receipts: invoices.map((i) => ({ invoiceNumber: i.invoiceNumber, totalAmount: i.totalAmount, createdAt: i.createdAt, url: receiptUrl(base, i.id) })),

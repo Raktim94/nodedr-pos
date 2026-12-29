@@ -2,6 +2,22 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
+## What's new in 1.11.0
+
+- **Choose your country** at setup, or later under Settings → Tax & Loyalty. It fills in the tax name, tax-ID
+  label, rates, rounding and payment methods, all of which you can edit.
+- **Tax added at the till** (US, Canada) as well as tax inside the price. Tax classes can hold several taxes, one
+  on top of another if needed. Admins can bill tax-exempt.
+- **Split payments:** part cash, part card, part anything else. Shifts and reports count each method.
+- **Your own payment methods**, such as gift card, PIX or M-Pesa. They record the payment; they do not move money.
+- **Currencies with 0 or 3 decimals** (yen, won, Kuwaiti dinar) total and print correctly, and cash totals can be
+  rounded to the nearest coin.
+- **Less India outside India:** GSTIN, HSN, PIN, PAN, GSTR-1 and UPI fields only show where they apply. Printed
+  bill dates follow your country.
+
+Existing shops keep tax-inclusive prices and Cash, UPI and Card until you change them. The database is backed up
+before the upgrade.
+
 ## What's new in 1.10.0
 
 - **Cash drawer:** opening it without a sale now needs the new **Open the cash drawer** right and there is an

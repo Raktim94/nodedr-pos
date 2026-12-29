@@ -48,7 +48,7 @@ export function useCreateCustomer() {
 export function useSettleDue() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, amount, note, method }: { id: number; amount: number; note?: string; method?: "CASH" | "UPI" | "CARD" }) =>
+    mutationFn: ({ id, amount, note, method }: { id: number; amount: number; note?: string; method?: string }) =>
       api.post<Customer>(`/customers/${id}/settle-due`, { amount, note, method }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.customers }),
   });

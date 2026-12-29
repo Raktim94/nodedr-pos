@@ -1,3 +1,4 @@
+const { formatMoney } = require('./format');
 // A tiny in-process scheduler (no cron daemon, no extra service): wakes every
 // few minutes, does a cheap settings read, and sends the sales summary e-mail
 // when it's due. Daily reports go out after 08:00 local for the previous day;
@@ -14,7 +15,7 @@ async function buildSummary(shop, start, end, label) {
   const to = dayKey(new Date(end.getTime() - 1));
   const o = await overview(dayKey(start), to);
   const sym = shop.currencySymbol;
-  const m = (n) => `${sym} ${Number(n).toFixed(2)}`;
+  const m = (n) => formatMoney(sym, n);
   const low = await prisma.product.findMany({ where: { stock: { lte: shop.lowStockAlert } }, orderBy: { stock: 'asc' }, take: 10 });
   const t = o.totals;
   const sign = (n) => `${n >= 0 ? '▲' : '▼'} ${Math.abs(n)}%`;

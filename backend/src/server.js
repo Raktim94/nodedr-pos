@@ -183,6 +183,9 @@ function ensureFirewallRules() {
 // the historical all-interfaces behaviour; the Windows Store edition sets
 // 127.0.0.1 so the API is never reachable from the network.
 const listenArgs = process.env.HOST ? [PORT, process.env.HOST] : [PORT];
+// Reading the settings once tells money rounding the shop's currency.
+require('./lib/settings').getSettings().catch((err) => console.error('could not read shop settings at start', err));
+
 app.listen(...listenArgs, () => {
   console.log(`nodedr-pos backend listening on ${process.env.HOST || '0.0.0.0'}:${PORT}`);
   startScheduler();

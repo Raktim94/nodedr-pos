@@ -1,6 +1,6 @@
 // What a return is worth. One place, so the Sales-page return and the
 // return-on-a-new-bill path can never disagree about money.
-const { round2 } = require('./pricing');
+const { roundMoney } = require('./money');
 
 const sum = (rows, pick) => rows.reduce((s, r) => s + pick(r), 0);
 
@@ -11,12 +11,12 @@ function paidFraction(invoice) {
   return lineValue > 0 ? Math.min(1, invoice.totalAmount / lineValue) : 0;
 }
 
-const maxLineRefund = (invoice, item, quantity) => round2((item.total / item.quantity) * quantity * paidFraction(invoice));
+const maxLineRefund = (invoice, item, quantity) => roundMoney((item.total / item.quantity) * quantity * paidFraction(invoice));
 
 // The part of a bill still unpaid ("udhaar"), after what earlier returns cancelled.
 async function unpaidOnBill(tx, invoice) {
   const prior = await tx.return.aggregate({ where: { invoiceId: invoice.id }, _sum: { dueAdjusted: true } });
-  return round2(Math.max(0, invoice.dueAmount - (prior._sum.dueAdjusted || 0)));
+  return roundMoney(Math.max(0, invoice.dueAmount - (prior._sum.dueAdjusted || 0)));
 }
 
 // Returned goods give back the points that paid for them and take back the

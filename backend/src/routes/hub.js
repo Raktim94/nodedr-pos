@@ -5,7 +5,7 @@ const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, requireAdmin, requirePasswordConfirm } = require('../middleware/auth');
 const { encrypt, encryptJson, decrypt } = require('../lib/secretBox');
-const { round2 } = require('../lib/pricing');
+const { roundMoney } = require('../lib/money');
 const { dayKey } = require('../lib/reports');
 const sync = require('../lib/sync');
 
@@ -50,15 +50,15 @@ views.get('/overview', async (req, res) => {
   const days = await prisma.branchDay.findMany({ where: { day: { gte: fromKey } } });
   const rows = branches.map((b) => {
     const mine = days.filter((d) => d.branchId === b.id);
-    const sum = (list, k) => round2(list.reduce((s, d) => s + d[k], 0));
+    const sum = (list, k) => roundMoney(list.reduce((s, d) => s + d[k], 0));
     const t = mine.filter((d) => d.day === today);
     return { ...b, today: { revenue: sum(t, 'revenue'), bills: sum(t, 'count') }, week: { revenue: sum(mine, 'revenue'), cost: sum(mine, 'cost'), bills: sum(mine, 'count') } };
   });
   const trend = {};
-  for (const d of days) trend[d.day] = round2((trend[d.day] || 0) + d.revenue);
+  for (const d of days) trend[d.day] = roundMoney((trend[d.day] || 0) + d.revenue);
   res.json({
     branches: rows,
-    totals: { todayRevenue: round2(rows.reduce((s, r) => s + r.today.revenue, 0)), weekRevenue: round2(rows.reduce((s, r) => s + r.week.revenue, 0)) },
+    totals: { todayRevenue: roundMoney(rows.reduce((s, r) => s + r.today.revenue, 0)), weekRevenue: roundMoney(rows.reduce((s, r) => s + r.week.revenue, 0)) },
     trend: Object.entries(trend).sort().map(([day, revenue]) => ({ day, revenue })),
   });
 });

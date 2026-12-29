@@ -20,6 +20,7 @@ import type { TranslationKey } from "@/lib/locales/en";
 import { UsersPanel } from "./UsersPanel";
 import { ReferenceDataTab } from "./ReferenceDataTab";
 import { useSaver } from "./useSaver";
+import { RegionCard } from "./RegionCard";
 import { PaymentsTab } from "./PaymentsTab";
 import { HardwareTab } from "./HardwareTab";
 import { TimeZoneCard } from "@/components/ShopTimeZone";
@@ -118,7 +119,7 @@ export default function SettingsPage() {
       <h1 className="text-2xl font-semibold text-foreground">{t("settings.title")}</h1>
 
       <div className="flex flex-wrap gap-1 border-b border-border">
-        {TABS.filter((tabId) => tabId !== "VERI*FACTU" || verifactuAvailable(settings)).map((tabId) => (
+        {TABS.filter((tabId) => (tabId !== "VERI*FACTU" || verifactuAvailable(settings)) && (tabId !== "Reference Data" || settings.region === "IN")).map((tabId) => (
           <button
             key={tabId}
             onClick={() => setTab(tabId)}
@@ -139,7 +140,12 @@ export default function SettingsPage() {
           <TimeZoneCard />
         </div>
       )}
-      {tab === "Tax & Loyalty" && <TaxLoyaltyTab settings={settings} />}
+      {tab === "Tax & Loyalty" && (
+        <div className="flex max-w-2xl flex-col gap-6">
+          <RegionCard settings={settings} />
+          <TaxLoyaltyTab settings={settings} />
+        </div>
+      )}
       {tab === "Receipt" && <ReceiptTab settings={settings} />}
       {tab === "Hardware" && <HardwareTab settings={settings} />}
       {tab === "Features" && <FeaturesTab settings={settings} />}
@@ -225,19 +231,23 @@ function CompanyTab({ settings }: { settings: ShopSettings }) {
         <Field label={t("settings.company.legalName")} value={form.legalName ?? ""} onChange={(e) => set("legalName", e.target.value)} />
         <Field label={t("settings.company.address1")} value={form.address1} onChange={(e) => set("address1", e.target.value)} />
         <Field label={t("settings.company.address2")} value={form.address2 ?? ""} onChange={(e) => set("address2", e.target.value)} />
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <Field
-              label={t("settings.company.pincode")}
-              value={form.pincode ?? ""}
-              onChange={(e) => set("pincode", e.target.value)}
-              placeholder={t("settings.company.pincodePlaceholder")}
-            />
+        {settings.region === "IN" ? (
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <Field
+                label={t("settings.company.pincode")}
+                value={form.pincode ?? ""}
+                onChange={(e) => set("pincode", e.target.value)}
+                placeholder={t("settings.company.pincodePlaceholder")}
+              />
+            </div>
+            <Button type="button" variant="secondary" onClick={lookupPincode} disabled={lookingUp} aria-label={t("settings.company.lookupPincode")}>
+              <Search className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
-          <Button type="button" variant="secondary" onClick={lookupPincode} disabled={lookingUp} aria-label={t("settings.company.lookupPincode")}>
-            <Search className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
+        ) : (
+          <Field label={t("settings.company.postalCode")} value={form.pincode ?? ""} onChange={(e) => set("pincode", e.target.value)} />
+        )}
         <div className="grid grid-cols-2 gap-4">
           <Field label={t("settings.company.city")} value={form.city ?? ""} onChange={(e) => set("city", e.target.value)} />
           <Field label={t("settings.company.state")} value={form.state ?? ""} onChange={(e) => set("state", e.target.value)} />
@@ -277,33 +287,35 @@ function TaxLoyaltyTab({ settings }: { settings: ShopSettings }) {
   const save = useSaver();
   const [form, setForm] = useState(settings);
   const { t } = useTranslation();
+  const india = settings.region === "IN";
+  const name = settings.taxName;
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <Card className="p-6">
-        <h2 className="mb-4 text-base font-semibold text-foreground">{t("settings.tax.title")}</h2>
+        <h2 className="mb-4 text-base font-semibold text-foreground">{india ? t("settings.tax.title") : name}</h2>
         <div className="flex flex-col gap-4">
           <Toggle
-            label={t("settings.tax.enableGst")}
-            description={t("settings.tax.enableGstDesc")}
+            label={india ? t("settings.tax.enableGst") : t("onboarding.enableTax", { name })}
+            description={india ? t("settings.tax.enableGstDesc") : t("settings.tax.enableDesc")}
             checked={form.gstEnabled}
             onChange={(v) => setForm((f) => ({ ...f, gstEnabled: v }))}
           />
           {form.gstEnabled && (
             <>
               <Toggle
-                label={t("settings.tax.showGstBreakdown")}
+                label={india ? t("settings.tax.showGstBreakdown") : t("settings.tax.showBreakdown")}
                 checked={form.showGst}
                 onChange={(v) => setForm((f) => ({ ...f, showGst: v }))}
               />
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Field
-                    label={t("settings.tax.gstin")}
+                    label={settings.region === "IN" ? t("settings.tax.gstin") : settings.taxIdLabel}
                     value={form.gstNumber ?? ""}
                     onChange={(e) => setForm((f) => ({ ...f, gstNumber: e.target.value.toUpperCase() }))}
                   />
-                  {form.gstNumber && (
+                  {settings.region === "IN" && form.gstNumber && (
                     <p className={`mt-1 text-xs ${isValidGstinFormat(form.gstNumber) ? "text-success" : "text-warning"}`}>
                       {isValidGstinFormat(form.gstNumber)
                         ? t("settings.tax.gstinValid", {
@@ -314,7 +326,7 @@ function TaxLoyaltyTab({ settings }: { settings: ShopSettings }) {
                   )}
                 </div>
                 <Field
-                  label={t("settings.tax.defaultGstRate")}
+                  label={india ? t("settings.tax.defaultGstRate") : t("onboarding.defaultRate", { name })}
                   type="number"
                   min={0}
                   step="0.01"
@@ -322,18 +334,20 @@ function TaxLoyaltyTab({ settings }: { settings: ShopSettings }) {
                   onChange={(e) => setForm((f) => ({ ...f, defaultTaxRate: Number(e.target.value) }))}
                 />
               </div>
-              <div>
-                <Field
-                  label={t("settings.tax.pan")}
-                  value={form.panNumber ?? ""}
-                  onChange={(e) => setForm((f) => ({ ...f, panNumber: e.target.value.toUpperCase() }))}
-                />
-                {form.panNumber && (
-                  <p className={`mt-1 text-xs ${isValidPanFormat(form.panNumber) ? "text-success" : "text-warning"}`}>
-                    {isValidPanFormat(form.panNumber) ? t("settings.tax.panValid") : t("settings.tax.panInvalid")}
-                  </p>
-                )}
-              </div>
+              {settings.region === "IN" && (
+                <div>
+                  <Field
+                    label={t("settings.tax.pan")}
+                    value={form.panNumber ?? ""}
+                    onChange={(e) => setForm((f) => ({ ...f, panNumber: e.target.value.toUpperCase() }))}
+                  />
+                  {form.panNumber && (
+                    <p className={`mt-1 text-xs ${isValidPanFormat(form.panNumber) ? "text-success" : "text-warning"}`}>
+                      {isValidPanFormat(form.panNumber) ? t("settings.tax.panValid") : t("settings.tax.panInvalid")}
+                    </p>
+                  )}
+                </div>
+              )}
             </>
           )}
           <Button

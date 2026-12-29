@@ -148,12 +148,12 @@ export default function ReportsPage() {
 
       <section className="rise card-surface p-5" style={{ "--i": 9 } as React.CSSProperties}>
         <h2 className="mb-1 text-base font-semibold">{t("reports.taxExports")}</h2>
-        <p className="mb-3 text-sm text-foreground-muted">{t("reports.taxExportsDesc")}</p>
+        <p className="mb-3 text-sm text-foreground-muted">{shop?.region === "IN" ? t("reports.taxExportsDesc") : t("reports.taxSummaryDesc")}</p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm font-medium">{t("reports.month")}
             <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm" />
           </label>
-          {(["b2cs", "b2b", "hsn", "docs", "cdn"] as const).map((sec) => (
+          {shop?.region === "IN" && (["b2cs", "b2b", "hsn", "docs", "cdn"] as const).map((sec) => (
             <a key={sec} href={`/api/reports/gstr1.csv?month=${month}&section=${sec}`} download>
               <Button variant="secondary" type="button"><FileSpreadsheet className="h-4 w-4" aria-hidden="true" /> GSTR-1 {sec.toUpperCase()}</Button>
             </a>

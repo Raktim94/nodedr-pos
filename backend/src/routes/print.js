@@ -102,7 +102,7 @@ async function deliver(res, via, buffer, failure, role) {
 // automatic open; anything else is a manual "no sale" open and needs the right.
 async function claimDrawer(req, invoiceId) {
   if (invoiceId != null) {
-    const [shop, invoice] = await Promise.all([getSettings(), prisma.invoice.findUnique({ where: { id: Number(invoiceId) || 0 } })]);
+    const [shop, invoice] = await Promise.all([getSettings(), prisma.invoice.findUnique({ where: { id: Number(invoiceId) || 0 }, include: { payments: true } })]);
     return invoice ? claimSaleOpen(shop, invoice, req.user) : null;
   }
   if (!hasPerm(req.user, 'drawer')) throw Object.assign(new Error("You don't have permission to open the cash drawer"), { status: 403 });
@@ -175,7 +175,7 @@ async function loadInvoiceAndShop(id) {
   const [invoice, shop] = await Promise.all([
     prisma.invoice.findUnique({
       where: { id },
-      include: { items: { include: { serials: { select: { serial: true, warrantyEndsAt: true } }, product: { select: { hsn: true } } } } },
+      include: { payments: true, items: { include: { serials: { select: { serial: true, warrantyEndsAt: true } }, product: { select: { hsn: true } } } } },
     }),
     getSettings(),
   ]);

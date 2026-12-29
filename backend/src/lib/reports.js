@@ -3,7 +3,7 @@
 // timestamps are UTC), over narrow selected columns only.
 const { Prisma } = require('@prisma/client');
 const prisma = require('./prisma');
-const { round2 } = require('./pricing');
+const { round2, roundMoney } = require('./money');
 
 const { getSettings } = require('./settings');
 const { httpError } = require('./http');
@@ -55,22 +55,22 @@ async function totalsFor(start, end) {
            COALESCE(SUM(CASE WHEN qty < 0 THEN tax ELSE 0 END),0) AS returnedTax
     FROM (${linesBetween(start, end)})`;
   const bills = Number(inv.bills);
-  const returns = round2(Number(ret.returns));
-  const revenue = round2(Number(inv.sales) - returns);
-  const netSales = round2(Number(line.net));
-  const costV = round2(Number(line.cost));
-  const grossProfit = round2(netSales - costV);
+  const returns = roundMoney(Number(ret.returns));
+  const revenue = roundMoney(Number(inv.sales) - returns);
+  const netSales = roundMoney(Number(line.net));
+  const costV = roundMoney(Number(line.cost));
+  const grossProfit = roundMoney(netSales - costV);
   return {
     bills,
     revenue,
-    tax: round2(Number(inv.tax) + Number(line.returnedTax)),
+    tax: roundMoney(Number(inv.tax) + Number(line.returnedTax)),
     returns,
-    discounts: round2(Number(inv.discounts)),
+    discounts: roundMoney(Number(inv.discounts)),
     netSales,
     cost: costV,
     grossProfit,
     marginPct: netSales > 0 ? round2((grossProfit / netSales) * 100) : 0,
-    avgBill: bills > 0 ? round2(revenue / bills) : 0,
+    avgBill: bills > 0 ? roundMoney(revenue / bills) : 0,
   };
 }
 
@@ -103,22 +103,22 @@ async function overview(from, to) {
   for (const i of invoices) {
     const b = daily.get(dayKey(i.createdAt));
     if (b) {
-      b.revenue = round2(b.revenue + i.totalAmount);
+      b.revenue = roundMoney(b.revenue + i.totalAmount);
       b.bills += 1;
     }
     const d = new Date(i.createdAt);
     const cell = heat[d.getDay()][d.getHours()];
     cell.bills += 1;
-    cell.revenue = round2(cell.revenue + i.totalAmount);
+    cell.revenue = roundMoney(cell.revenue + i.totalAmount);
   }
   for (const r of returned) {
     const b = daily.get(dayKey(r.createdAt));
-    if (b) b.revenue = round2(b.revenue - r.totalRefund);
+    if (b) b.revenue = roundMoney(b.revenue - r.totalRefund);
   }
   const shape = (r) => {
-    const net = round2(Number(r.net));
-    const cost = round2(Number(r.cost));
-    const profit = round2(net - cost);
+    const net = roundMoney(Number(r.net));
+    const cost = roundMoney(Number(r.cost));
+    const profit = roundMoney(net - cost);
     return { ...r, qty: Number(r.qty), net, cost, profit, marginPct: net > 0 ? round2((profit / net) * 100) : 0 };
   };
   return {
@@ -190,7 +190,7 @@ async function gstr1(month) {
   const b2csMap = new Map();
   const hsnMap = new Map();
   for (const l of lines) {
-    const taxable = round2(Number(l.total) - Number(l.taxAmount));
+    const taxable = roundMoney(Number(l.total) - Number(l.taxAmount));
     const tax = Number(l.taxAmount);
     const rate = Number(l.taxRate);
     const pos = l.customerGstin ? String(l.customerGstin).slice(0, 2) : shopState;
@@ -198,25 +198,25 @@ async function gstr1(month) {
     if (l.customerGstin) {
       const k = `${l.invoiceNumber}|${rate}`;
       const row = b2bMap.get(k) || { gstin: l.customerGstin, receiver: l.customerName, invoiceNumber: l.invoiceNumber, date: dayKey(l.createdAt), invoiceValue: Number(l.totalAmount), placeOfSupply: pos, rate, taxable: 0, igst: 0, cgst: 0, sgst: 0 };
-      row.taxable = round2(row.taxable + taxable);
-      if (inter) row.igst = round2(row.igst + tax);
-      else { row.cgst = round2(row.cgst + tax / 2); row.sgst = round2(row.sgst + tax / 2); }
+      row.taxable = roundMoney(row.taxable + taxable);
+      if (inter) row.igst = roundMoney(row.igst + tax);
+      else { row.cgst = roundMoney(row.cgst + tax / 2); row.sgst = roundMoney(row.sgst + tax / 2); }
       b2bMap.set(k, row);
     } else {
       const k = `${pos}|${rate}`;
       const row = b2csMap.get(k) || { type: 'OE', placeOfSupply: pos, rate, taxable: 0, igst: 0, cgst: 0, sgst: 0 };
-      row.taxable = round2(row.taxable + taxable);
-      row.cgst = round2(row.cgst + tax / 2);
-      row.sgst = round2(row.sgst + tax / 2);
+      row.taxable = roundMoney(row.taxable + taxable);
+      row.cgst = roundMoney(row.cgst + tax / 2);
+      row.sgst = roundMoney(row.sgst + tax / 2);
       b2csMap.set(k, row);
     }
     const hk = `${l.hsn || ''}|${l.unit || 'OTH'}|${rate}`;
     const h = hsnMap.get(hk) || { hsn: l.hsn || '', uqc: l.unit || 'OTH', rate, qty: 0, taxable: 0, igst: 0, cgst: 0, sgst: 0, value: 0 };
     h.qty = round2(h.qty + Number(l.quantity));
-    h.taxable = round2(h.taxable + taxable);
-    h.value = round2(h.value + Number(l.total));
-    if (inter) h.igst = round2(h.igst + tax);
-    else { h.cgst = round2(h.cgst + tax / 2); h.sgst = round2(h.sgst + tax / 2); }
+    h.taxable = roundMoney(h.taxable + taxable);
+    h.value = roundMoney(h.value + Number(l.total));
+    if (inter) h.igst = roundMoney(h.igst + tax);
+    else { h.cgst = roundMoney(h.cgst + tax / 2); h.sgst = roundMoney(h.sgst + tax / 2); }
     hsnMap.set(hk, h);
   }
 
@@ -238,7 +238,7 @@ async function gstr1(month) {
     b2cs: [...b2csMap.values()],
     hsn: [...hsnMap.values()],
     docs: { from: docs._min.invoiceNumber, to: docs._max.invoiceNumber, total: docs._count, cancelled: 0 },
-    creditNotes: returns.map((r) => ({ date: dayKey(r.createdAt), originalInvoice: r.invoice.invoiceNumber, gstin: r.invoice.customerGstin, value: round2(r.totalRefund) })),
+    creditNotes: returns.map((r) => ({ date: dayKey(r.createdAt), originalInvoice: r.invoice.invoiceNumber, gstin: r.invoice.customerGstin, value: roundMoney(r.totalRefund) })),
     notice: 'Prepared from POS data for the GST offline tool / your accountant. Credit notes are listed for adjustment; review before filing.',
   };
 }
@@ -261,7 +261,7 @@ async function taxSummaryCsv(from, to) {
   const rows = await prisma.$queryRaw`
     SELECT taxRate AS rate, SUM(gross - tax) AS taxable, SUM(tax) AS tax, SUM(gross) AS gross
     FROM (${linesBetween(start, end)}) GROUP BY taxRate ORDER BY taxRate`;
-  return toCsv([['Tax rate %', 'Taxable value', 'Tax', 'Gross'], ...rows.map((r) => [r.rate, round2(Number(r.taxable)), round2(Number(r.tax)), round2(Number(r.gross))])]);
+  return toCsv([['Tax rate %', 'Taxable value', 'Tax', 'Gross'], ...rows.map((r) => [r.rate, roundMoney(Number(r.taxable)), roundMoney(Number(r.tax)), roundMoney(Number(r.gross))])]);
 }
 
 module.exports = { overview, compare, gstr1, gstr1Csv, taxSummaryCsv, totalsFor, dayKey };

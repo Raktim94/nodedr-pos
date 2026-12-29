@@ -74,7 +74,7 @@ export default function CustomerDisplay() {
   // The QR may include a previous balance, so show the exact amount it encodes.
   const qrAmount = upiUri ? Number(new URLSearchParams(upiUri.split("?")[1] ?? "").get("am")) || (s?.total ?? 0) : 0;
 
-  const money = (n: number) => `${s?.symbol ?? ""} ${n.toFixed(2)}`;
+  const money = (n: number) => `${s?.symbol ?? ""} ${n.toFixed(s?.decimals ?? 2)}`;
   const idle = !s || (s.lines.length === 0 && !s.thankYou);
 
   return (

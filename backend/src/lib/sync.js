@@ -7,7 +7,7 @@
 const crypto = require('crypto');
 const prisma = require('./prisma');
 const { decrypt } = require('./secretBox');
-const { round2 } = require('./pricing');
+const { roundMoney } = require('./money');
 const { dayKey } = require('./reports');
 
 const { getSettings } = require('./settings');
@@ -54,13 +54,13 @@ async function buildSnapshot(shop) {
   };
   for (const i of invoices) {
     const s = slot(i.createdAt);
-    s.revenue = round2(s.revenue + i.totalAmount);
-    s.tax = round2(s.tax + i.taxAmount);
+    s.revenue = roundMoney(s.revenue + i.totalAmount);
+    s.tax = roundMoney(s.tax + i.taxAmount);
     s.count += 1;
   }
   for (const c of costs) {
     const s = slot(c.at);
-    s.cost = round2(s.cost + Number(c.cost));
+    s.cost = roundMoney(s.cost + Number(c.cost));
   }
   return { stock: products.map((p) => ({ barcode: p.barcode, name: p.name, category: p.category, stock: p.stock, price: p.sellingPrice })), days: [...days.values()] };
 }

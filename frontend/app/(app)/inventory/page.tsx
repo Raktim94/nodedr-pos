@@ -147,7 +147,7 @@ export default function InventoryPage() {
                   <th className="py-2 pr-4">{t("inventory.colProduct")}</th>
                   <th className="py-2 pr-4">{t("inventory.colBarcode")}</th>
                   <th className="py-2 pr-4">{t("inventory.colCategory")}</th>
-                  {shop?.gstEnabled && <th className="py-2 pr-4 text-right">{t("inventory.colGst")}</th>}
+                  {shop?.gstEnabled && <th className="py-2 pr-4 text-right">{shop.region === "IN" ? t("inventory.colGst") : t("pos.colTax")}</th>}
                   <th className="py-2 pr-4 text-right">{t("inventory.colCost")}</th>
                   <th className="py-2 pr-4 text-right">{t("inventory.colPrice")}</th>
                   <th className="py-2 pr-4 text-right">{t("inventory.colStock")}</th>

@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, requirePerm } = require('../middleware/auth');
-const { round2 } = require('../lib/pricing');
+const { roundMoney } = require('../lib/money');
 const { qtySchema, r3 } = require('../lib/qty');
 const { buildPurchaseOrderPdf } = require('../lib/pdfPurchaseOrder');
 
@@ -101,7 +101,7 @@ router.post('/orders', wrap(async (req, res) => {
       return { productId: i.productId, name: prod.name, quantity: i.quantity, unitCost: i.unitCost };
     });
     return tx.purchaseOrder.create({
-      data: { number: await nextNumber(tx), supplierId: supplier.id, notes: p.data.notes || null, totalCost: round2(items.reduce((s, i) => s + i.quantity * i.unitCost, 0)), items: { create: items } },
+      data: { number: await nextNumber(tx), supplierId: supplier.id, notes: p.data.notes || null, totalCost: roundMoney(items.reduce((s, i) => s + i.quantity * i.unitCost, 0)), items: { create: items } },
       include: { items: true, supplier: true },
     });
   });

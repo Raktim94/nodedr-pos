@@ -3,6 +3,8 @@
 // low-cost makes).
 // Any user-controlled text is stripped of ZPL/EPL control characters first
 // so a product name can never inject printer commands.
+const { formatAmount } = require('./money');
+
 const clean = (s, max) => String(s ?? '').replace(/[\^~"\\\r\n\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 function parseSize(size) {
@@ -26,7 +28,7 @@ function buildZpl({ product, symbol, copies = 1, size }) {
     '^CI28',
     `^FO16,12^A0N,26,26^FB${w - 32},2,0,L^FD${clean(product.name, 60)}^FS`,
     `^FO16,${Math.round(h * 0.34)}^BY2${barcodeCmd}^FD${code}^FS`,
-    `^FO16,${h - 38}^A0N,30,30^FD${clean(symbol, 6)} ${Number(product.sellingPrice).toFixed(2)}^FS`,
+    `^FO16,${h - 38}^A0N,30,30^FD${clean(symbol, 6)} ${formatAmount(product.sellingPrice)}^FS`,
     `^PQ${Math.max(1, Math.min(copies, 500))}`,
     '^XZ',
     '',
@@ -42,7 +44,7 @@ function buildEpl({ product, symbol, copies = 1, size }) {
     `Q${h},24`,
     `A16,10,0,3,1,1,N,"${clean(product.name, 40)}"`,
     `B16,${Math.round(h * 0.3)},0,${isEan13(code) ? 'E30' : '1'},2,5,${Math.round(h * 0.32)},B,"${code}"`,
-    `A16,${h - 36},0,4,1,1,N,"${clean(symbol, 6)} ${Number(product.sellingPrice).toFixed(2)}"`,
+    `A16,${h - 36},0,4,1,1,N,"${clean(symbol, 6)} ${formatAmount(product.sellingPrice)}"`,
     `P${Math.max(1, Math.min(copies, 500))}`,
     '',
   ].join('\n');
@@ -60,7 +62,7 @@ function buildTspl({ product, symbol, copies = 1, size }) {
     'CLS',
     `TEXT 16,12,"3",0,1,1,"${clean(product.name, 40)}"`,
     `BARCODE 16,${Math.round(h * 0.3)},"${isEan13(code) ? 'EAN13' : '128'}",${Math.round(h * 0.32)},1,0,2,2,"${code}"`,
-    `TEXT 16,${h - 36},"3",0,1,1,"${clean(symbol, 6)} ${Number(product.sellingPrice).toFixed(2)}"`,
+    `TEXT 16,${h - 36},"3",0,1,1,"${clean(symbol, 6)} ${formatAmount(product.sellingPrice)}"`,
     `PRINT ${Math.max(1, Math.min(copies, 500))}`,
     '',
   ].join('\r\n');

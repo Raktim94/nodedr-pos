@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { can, isAdmin, isFranchisor } from "../lib/perm.ts";
-import { currencySymbolOf, formatMoney, round2 } from "../lib/format.ts";
+import { currencySymbolOf, formatMoney, roundMoney } from "../lib/format.ts";
 import type { AuthUser } from "../lib/types.ts";
 
 const user = (role: string, permissions: string[] = []) => ({ id: 1, name: "u", email: "u@x.test", role, permissions }) as unknown as AuthUser;
@@ -24,5 +24,5 @@ test("money: symbol first, two decimals, bad numbers show as zero, default symbo
   assert.equal(currencySymbolOf(undefined), "Rs.");
   assert.equal(currencySymbolOf({ currencySymbol: "" }), "Rs.");
   assert.equal(currencySymbolOf({ currencySymbol: "$" }), "$");
-  assert.equal(round2(1.005 + 1e-9), 1.01);
+  assert.equal(roundMoney(1.005 + 1e-9), 1.01);
 });

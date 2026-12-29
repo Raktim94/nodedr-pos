@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/Field";
 import { useToast } from "@/components/Toast";
 import { useTranslation } from "@/components/I18nProvider";
 import { api, ApiError } from "@/lib/api";
-import { formatMoney, round2 } from "@/lib/format";
+import { formatMoney, roundMoney } from "@/lib/format";
 import type { Invoice, ReturnRecord } from "@/lib/types";
 
 // A single line the cashier has queued to return, flattened across invoices.
@@ -80,7 +80,7 @@ export function ReturnPanel({ sym, drafted, onAdd, onInvoiceFound }: Props) {
         .filter((r) => r.returnable > 0);
       if (next.length === 0) show(t("return.allReturned"), "info");
       setInvoice(full);
-      setUnpaid(round2(Math.max(0, full.dueAmount - past.reduce((s, r) => s + r.dueAdjusted, 0))));
+      setUnpaid(roundMoney(Math.max(0, full.dueAmount - past.reduce((s, r) => s + r.dueAdjusted, 0))));
       setRows(next);
       onInvoiceFound?.({ customerPhone: full.customerPhone, customerName: full.customerName });
     } catch (err) {
@@ -96,7 +96,7 @@ export function ReturnPanel({ sym, drafted, onAdd, onInvoiceFound }: Props) {
         if (r.invoiceItemId !== id) return r;
         const q = Math.max(0, Math.min(qty, r.returnable));
         // Keep the refund in step with the quantity unless the cashier typed one.
-        return { ...r, qty: q, refund: q === 0 ? "" : String(round2(r.unitPaid * q)) };
+        return { ...r, qty: q, refund: q === 0 ? "" : String(roundMoney(r.unitPaid * q)) };
       })
     );
   }
@@ -114,7 +114,7 @@ export function ReturnPanel({ sym, drafted, onAdd, onInvoiceFound }: Props) {
         quantity: r.qty,
         maxQuantity: r.returnable,
         unitPaid: r.unitPaid,
-        refundAmount: round2(Math.min(Number(r.refund) || 0, r.unitPaid * r.qty)),
+        refundAmount: roundMoney(Math.min(Number(r.refund) || 0, r.unitPaid * r.qty)),
         billUnpaid: unpaid,
       }));
     if (lines.length === 0) {

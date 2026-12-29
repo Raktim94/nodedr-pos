@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { useSettleDue } from "@/hooks/useCustomers";
-import { paymentMethodKey } from "@/lib/enumLabels";
+import { usePaymentMethods } from "@/hooks/usePaymentMethods";
 import { useTranslation } from "@/components/I18nProvider";
 import { useToast } from "@/components/Toast";
 import { ApiError } from "@/lib/api";
@@ -14,7 +14,8 @@ import type { Customer } from "@/lib/types";
 
 export function SettleDueModal({ customer, sym, onClose }: { customer: Customer; sym: string; onClose: () => void }) {
   const [amount, setAmount] = useState(String(customer.totalDue));
-  const [method, setMethod] = useState<"CASH" | "UPI" | "CARD">("CASH");
+  const methods = usePaymentMethods();
+  const [method, setMethod] = useState("CASH");
   const settleDue = useSettleDue();
   const { show } = useToast();
   const { t } = useTranslation();
@@ -65,18 +66,17 @@ export function SettleDueModal({ customer, sym, onClose }: { customer: Customer;
             type="number"
             min={0}
             max={customer.totalDue}
-            step="0.01"
+            step="any"
             autoFocus
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
           />
           <label className="flex flex-col gap-1 text-sm font-medium text-foreground">
             {t("settleDue.method")}
-            <select value={method} onChange={(e) => setMethod(e.target.value as "CASH" | "UPI" | "CARD")} className="rounded-lg border border-border bg-surface px-3 py-2.5 text-sm">
-              {(["CASH", "UPI", "CARD"] as const).map((m) => {
-                const key = paymentMethodKey(m);
-                return <option key={m} value={m}>{key ? t(key) : m}</option>;
-              })}
+            <select value={method} onChange={(e) => setMethod(e.target.value)} className="rounded-lg border border-border bg-surface px-3 py-2.5 text-sm">
+              {methods.map((m) => (
+                <option key={m.code} value={m.code}>{m.label}</option>
+              ))}
             </select>
           </label>
           <div className="flex justify-end gap-3">

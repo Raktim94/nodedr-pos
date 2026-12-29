@@ -2,7 +2,7 @@ name: nodedr-pos
 
 services:
   backend:
-    image: ghcr.io/raktim94/nodedr-pos-backend:1.10.0
+    image: ghcr.io/raktim94/nodedr-pos-backend:1.11.0
     container_name: nodedr-pos-backend
     hostname: nodedr-pos-backend
     restart: unless-stopped
@@ -53,7 +53,7 @@ services:
             en_US: USB passthrough for optional direct-USB thermal receipt printing. Safe to leave as-is with no printer attached.
 
   frontend:
-    image: ghcr.io/raktim94/nodedr-pos-frontend:1.10.0
+    image: ghcr.io/raktim94/nodedr-pos-frontend:1.11.0
     container_name: nodedr-pos-frontend
     hostname: nodedr-pos-frontend
     restart: unless-stopped
@@ -78,7 +78,7 @@ services:
   # ShopRetto images above and recreates those two containers (nothing else).
   # Needs the Docker socket to do that; data in /DATA/AppData is untouched.
   updater:
-    image: ghcr.io/raktim94/nodedr-pos-updater:1.10.0
+    image: ghcr.io/raktim94/nodedr-pos-updater:1.11.0
     container_name: nodedr-pos-updater
     hostname: nodedr-pos-updater
     restart: unless-stopped
@@ -152,10 +152,12 @@ x-casaos:
   index: /
   scheme: http
   port_map: "1994"
-  version: "1.10.0"
+  version: "1.11.0"
   update_at: "2026-12-29"
   release_notes:
     en_US: |-
+      1.11.0 (2026-12-29): Choose your country: tax inside the price or added at the till, several taxes per item, split payments, your own payment methods, and yen or dinar totals. Existing shops keep their current setup.
+
       1.10.0 (2026-12-29): Opening the cash drawer without a sale needs a permission and is logged; reprints no longer open it. A retried stock update from your online store is applied once, even after a restart. The database is backed up before an upgrade changes it.
 
       1.9.1 (2026-12-29):

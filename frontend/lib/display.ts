@@ -5,6 +5,7 @@
 export interface DisplayState {
   shopName: string;
   symbol: string;
+  decimals?: number;
   lines: { name: string; qty: number; unit: string | null; price: number; total: number }[];
   subtotal: number;
   discount: number;

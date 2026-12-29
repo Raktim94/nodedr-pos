@@ -1,7 +1,7 @@
 "use client";
 
 import { browserTimeZone } from "@/components/ShopTimeZone";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Wordmark } from "@/components/Wordmark";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -16,7 +16,7 @@ import { Card } from "@/components/ui/Card";
 import { BrandFooter } from "@/components/BrandFooter";
 import { LanguageToggle } from "@/components/LanguageToggle";
 import { useTranslation } from "@/components/I18nProvider";
-import { useCurrencies } from "@/hooks/useShopSettings";
+import { useCountryPacks, useCurrencies } from "@/hooks/useShopSettings";
 import { api, ApiError } from "@/lib/api";
 
 type AccountForm = { name: string; email: string; password: string };
@@ -39,6 +39,9 @@ export default function OnboardingPage() {
   const router = useRouter();
   const { t } = useTranslation();
   const { data: currencies } = useCurrencies();
+  const { data: packs = [] } = useCountryPacks();
+  // Preselected from the browser's language region (en-US -> US), else India.
+  const [region, setRegion] = useState("IN");
   const [step, setStep] = useState(0);
   const [serverError, setServerError] = useState<string | null>(null);
   const [gstEnabled, setGstEnabled] = useState(false);
@@ -81,6 +84,21 @@ export default function OnboardingPage() {
     defaultValues: { currencyCode: "INR", lowStockAlert: 5, defaultTaxRate: 0 },
   });
 
+  const pack = packs.find((p) => p.code === region);
+  const india = region === "IN";
+  const chooseRegion = useCallback(
+    (code: string) => {
+      setRegion(code);
+      const chosen = packs.find((p) => p.code === code);
+      if (chosen && code !== "OTHER") shopForm.setValue("currencyCode", chosen.currencyCode);
+    },
+    [packs, shopForm]
+  );
+  useEffect(() => {
+    const local = navigator.language.split("-")[1]?.toUpperCase();
+    if (local && local !== "IN" && packs.some((p) => p.code === local)) chooseRegion(local);
+  }, [packs, chooseRegion]);
+
   async function onAccountSubmit(values: AccountForm) {
     setServerError(null);
     try {
@@ -96,6 +114,7 @@ export default function OnboardingPage() {
     try {
       await api.post("/settings", {
         ...values,
+        region,
         gstEnabled,
         loyaltyEnabled,
         // sensible loyalty defaults if enabled: 1 pt per unit, 1 pt = 0.1 unit
@@ -171,6 +190,7 @@ export default function OnboardingPage() {
         {step === 1 && (
           <form onSubmit={shopForm.handleSubmit(onShopSubmit)} noValidate className="flex flex-col gap-4">
             <h2 className="text-sm font-semibold text-foreground/70">{t("onboarding.step2")}</h2>
+            <Select label={t("onboarding.country")} value={region} onChange={(e) => chooseRegion(e.target.value)} options={packs.map((p) => ({ value: p.code, label: p.name }))} />
             <Field label={t("onboarding.shopName")} error={shopForm.formState.errors.shopName?.message} {...shopForm.register("shopName")} />
             <Field label={t("onboarding.address1")} error={shopForm.formState.errors.address1?.message} {...shopForm.register("address1")} />
             <Field label={t("onboarding.address2")} {...shopForm.register("address2")} />
@@ -192,16 +212,16 @@ export default function OnboardingPage() {
 
             <div className="rounded-lg border border-border p-4">
               <Toggle
-                label={t("onboarding.enableGst")}
-                description={t("onboarding.enableGstDesc")}
+                label={india ? t("onboarding.enableGst") : t("onboarding.enableTax", { name: pack?.taxName ?? "Tax" })}
+                description={india ? t("onboarding.enableGstDesc") : pack?.taxMode === "exclusive" ? t("onboarding.taxAdded") : t("onboarding.taxInside")}
                 checked={gstEnabled}
                 onChange={setGstEnabled}
               />
               {gstEnabled && (
                 <div className="mt-4 grid grid-cols-2 gap-4">
-                  <Field label={t("onboarding.gstin")} {...shopForm.register("gstNumber")} />
+                  <Field label={india ? t("onboarding.gstin") : pack?.taxIdLabel ?? ""} {...shopForm.register("gstNumber")} />
                   <Field
-                    label={t("onboarding.defaultGstRate")}
+                    label={india ? t("onboarding.defaultGstRate") : t("onboarding.defaultRate", { name: pack?.taxName ?? "Tax" })}
                     type="number"
                     min={0}
                     step="0.01"

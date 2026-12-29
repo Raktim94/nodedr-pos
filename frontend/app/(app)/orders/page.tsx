@@ -8,10 +8,11 @@ import { Badge, EmptyState, PageHeader } from "@/components/ui/Bits";
 import { Modal } from "@/components/ui/Modal";
 import { api, describeApiError } from "@/lib/api";
 import { formatMoney, currencySymbolOf } from "@/lib/format";
+import { usePaymentMethods } from "@/hooks/usePaymentMethods";
 import { useShopSettings } from "@/hooks/useShopSettings";
 import { useToast } from "@/components/Toast";
 import { useTranslation } from "@/components/I18nProvider";
-import { orderStatusLabel, paymentMethodLabel } from "@/lib/enumLabels";
+import { orderStatusLabel } from "@/lib/enumLabels";
 import type { TranslationKey } from "@/lib/i18n";
 import type { Order } from "@/lib/types";
 import { queryKeys } from "@/lib/queryKeys";
@@ -187,7 +188,8 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
   // Paid on the website -> the website already issued the invoice, so default
   // to no POS bill. Pay-at-pickup -> bill here. The cashier can flip either.
   const [bill, setBill] = useState(!order.paid);
-  const [method, setMethod] = useState<"CASH" | "UPI" | "CARD">(order.paid ? "UPI" : "CASH");
+  const methods = usePaymentMethods();
+  const [method, setMethod] = useState(order.paid ? "UPI" : "CASH");
   const [received, setReceived] = useState(String(order.total));
   const [serials, setSerials] = useState<Record<number, string>>({});
   const { data: products } = useQuery({ queryKey: ["products", ""], queryFn: () => api.get<{ id: number; trackSerial: boolean }[]>("/products") });
@@ -236,13 +238,13 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
         {bill && !order.paid && (
           <>
             <div className="grid grid-cols-3 gap-2">
-              {(["CASH", "UPI", "CARD"] as const).map((m) => (
-                <button key={m} type="button" onClick={() => setMethod(m)} className={`rounded-lg border px-3 py-2 text-sm font-medium ${method === m ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{paymentMethodLabel(t, m)}</button>
+              {methods.map(({ code: m, label }) => (
+                <button key={m} type="button" onClick={() => setMethod(m)} className={`rounded-lg border px-3 py-2 text-sm font-medium ${method === m ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{label}</button>
               ))}
             </div>
             {method === "CASH" && (
               <label className="flex flex-col gap-1 text-sm font-medium">{t("orders.cashReceived")}
-                <input type="number" min={0} step="0.01" value={received} onChange={(e) => setReceived(e.target.value)} className="rounded-lg border border-border bg-surface px-3 py-2" />
+                <input type="number" min={0} step="any" value={received} onChange={(e) => setReceived(e.target.value)} className="rounded-lg border border-border bg-surface px-3 py-2" />
               </label>
             )}
           </>

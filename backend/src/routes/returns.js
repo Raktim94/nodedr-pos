@@ -2,13 +2,14 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, requirePerm, requirePasswordConfirm } = require('../middleware/auth');
-const { round2 } = require('../lib/pricing');
+const { roundMoney } = require('../lib/money');
 const { notifyStockChange } = require('../lib/webhooks');
 const { normalizeSerial } = require('../lib/serials');
 const { qtySchema } = require('../lib/qty');
 const verifactu = require('../lib/verifactu/service');
 
 const { getSettings } = require('../lib/settings');
+const { paymentMethodsOf } = require('../lib/countryPacks');
 const { maxLineRefund, unpaidOnBill, reversePoints } = require('../lib/refunds');
 const { httpError } = require('../lib/http');
 const router = express.Router();
@@ -28,7 +29,7 @@ const returnSchema = z.object({
     .refine((lines) => new Set(lines.map((l) => l.invoiceItemId)).size === lines.length, {
       message: 'Each invoice line may appear only once per return',
     }),
-  refundMethod: z.enum(['CASH', 'UPI', 'CARD', 'DUE_ADJUST']).default('CASH'),
+  refundMethod: z.string().regex(/^[A-Z0-9_]{2,20}$/).default('CASH'),
   note: z.string().trim().max(200).optional().or(z.literal('')),
 });
 
@@ -44,6 +45,10 @@ router.post('/', requirePasswordConfirm, async (req, res) => {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
   const body = parsed.data;
+
+  const shop = await getSettings();
+  const allowed = [...paymentMethodsOf(shop).map((m) => m.code), 'DUE_ADJUST'];
+  if (!allowed.includes(body.refundMethod)) return res.status(400).json({ error: `Refund method ${body.refundMethod} is not enabled for this shop` });
 
   try {
     const result = await prisma.$transaction(async (tx) => {
@@ -82,7 +87,7 @@ router.post('/', requirePasswordConfirm, async (req, res) => {
         returnLines.push({ invoiceItem, quantity: line.quantity, refundAmount, units });
       }
 
-      const totalRefund = round2(returnLines.reduce((sum, l) => sum + l.refundAmount, 0));
+      const totalRefund = roundMoney(returnLines.reduce((sum, l) => sum + l.refundAmount, 0));
 
       if (body.refundMethod === 'DUE_ADJUST') {
         if (!invoice.customerId) {
@@ -96,12 +101,12 @@ router.post('/', requirePasswordConfirm, async (req, res) => {
       if (invoice.customerId) {
         const customer = await tx.customer.findUnique({ where: { id: invoice.customerId } });
         const limit = body.refundMethod === 'DUE_ADJUST' ? customer.totalDue : Math.min(customer.totalDue, await unpaidOnBill(tx, invoice));
-        dueAdjusted = round2(Math.max(0, Math.min(totalRefund, limit)));
-        const credit = body.refundMethod === 'DUE_ADJUST' ? round2(totalRefund - dueAdjusted) : 0;
+        dueAdjusted = roundMoney(Math.max(0, Math.min(totalRefund, limit)));
+        const credit = body.refundMethod === 'DUE_ADJUST' ? roundMoney(totalRefund - dueAdjusted) : 0;
         if (dueAdjusted > 0 || credit > 0) {
           await tx.customer.update({
             where: { id: customer.id },
-            data: { totalDue: round2(customer.totalDue - dueAdjusted), creditBalance: round2(customer.creditBalance + credit) },
+            data: { totalDue: roundMoney(customer.totalDue - dueAdjusted), creditBalance: roundMoney(customer.creditBalance + credit) },
           });
         }
       }

@@ -1,4 +1,5 @@
 const prisma = require('./prisma');
+const { isCashBill } = require('./tenders');
 
 // An automatic open belongs to a bill that was just made.
 const SALE_WINDOW_MS = 10 * 60 * 1000;
@@ -21,6 +22,6 @@ async function claimSaleOpen(shop, invoice, user) {
 // The printer never got the pulse, so a retry may still open the drawer.
 const releaseOpen = (event) => (event ? prisma.drawerEvent.delete({ where: { id: event.id } }) : null);
 
-const opensDrawer = (shop, invoice) => Boolean(shop?.cashDrawer && invoice?.paymentMethod === 'CASH');
+const opensDrawer = (shop, invoice) => Boolean(shop?.cashDrawer && invoice && isCashBill(invoice));
 
 module.exports = { claimSaleOpen, releaseOpen, opensDrawer };

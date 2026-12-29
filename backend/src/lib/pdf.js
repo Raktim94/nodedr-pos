@@ -8,6 +8,8 @@ const { drawQrPdf } = require('./verifactu/qr');
 
 const { formatMoney } = require('./format');
 const { usesSpanishInvoices } = require('./region');
+const { roundMoney } = require('./money');
+const { taxRows, paidRows, itemTaxName, taxIdLabel, billDate } = require('./billRows');
 // A drawn horizontal rule spanning the content width. Earlier this used
 // repeated '-'/'=' characters via doc.text(), but at this page width that
 // wraps onto multiple lines instead of drawing a single separator.
@@ -62,7 +64,8 @@ function estimateHeight({ shop, invoice }) {
   h += 8; // rule
   h += 13; // subtotal
   if (invoice.discountAmount > 0) h += 13;
-  if (shop.gstEnabled && invoice.taxAmount > 0) h += es ? 13 : 26; // IVA, or CGST + SGST
+  h += taxRows(shop, invoice).length * 13;
+  h += Math.max(0, (invoice.payments?.length || 0) - 1) * 13;
   if (invoice.verifactu) h += 150; // Spain VERI*FACTU: invoice number, heading, 35 mm QR, legends
   if (invoice.loyaltyDiscount > 0) h += 13;
   if (invoice.returnValue > 0) h += 13;
@@ -105,12 +108,12 @@ function buildReceiptPdf({ shop, invoice }) {
     if (cityState) doc.text(cityState, { align: 'center' });
     if (shop.phone) doc.text(`Ph: ${shop.phone}`, { align: 'center' });
     if (es && shop.vfNif) doc.text(`NIF: ${shop.vfNif}`, { align: 'center' });
-    else if (shop.gstEnabled && shop.gstNumber) doc.text(`GSTIN: ${shop.gstNumber}`, { align: 'center' });
+    else if (shop.gstEnabled && shop.gstNumber) doc.text(`${taxIdLabel(shop)}: ${shop.gstNumber}`, { align: 'center' });
 
     doc.moveDown(0.5);
     rule(doc, { dashed: true });
     const date = new Date(invoice.createdAt || Date.now());
-    doc.text(`${date.toLocaleString()}`);
+    doc.text(billDate(shop, date));
     doc.text(`Bill: #${invoice.invoiceNumber}`);
     doc.text(`Cust: ${invoice.customerName || 'Walk-in Customer'}${invoice.customerPhone ? ` · ${invoice.customerPhone}` : ''}`);
     rule(doc, { dashed: true });
@@ -147,7 +150,7 @@ function buildReceiptPdf({ shop, invoice }) {
       doc.text(formatMoney(sym, base), doc.page.margins.left + colName + colQty + colRate, y, { width: colAmt, align: 'right' });
       doc.y = y + Math.max(rowHeight, 11);
       if (shop.gstEnabled && shop.showGst && it.taxRate > 0) {
-        doc.fontSize(6.5).fillColor('#666').text(`  ${es ? 'IVA' : 'GST'} @ ${it.taxRate}%`);
+        doc.fontSize(6.5).fillColor('#666').text(`  ${itemTaxName(shop)} @ ${it.taxRate}%`);
         doc.fontSize(8).fillColor('#000');
       }
       for (const s of it.serials || []) {
@@ -171,24 +174,14 @@ function buildReceiptPdf({ shop, invoice }) {
       const label = invoice.discountType === 'percent' ? `Discount (${invoice.discountValue}%)` : 'Discount';
       totalLine(label, `- ${formatMoney(sym, invoice.discountAmount)}`);
     }
-    if (shop.gstEnabled && invoice.taxAmount > 0) {
-      // Prices are MRP — GST-inclusive by law — so this is a breakup of
-      // tax already inside the total, not an addition to it.
-      if (es) {
-        totalLine('IVA (incl.)', formatMoney(sym, invoice.taxAmount));
-      } else {
-        const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-        totalLine('CGST (incl.)', formatMoney(sym, half));
-        totalLine('SGST (incl.)', formatMoney(sym, invoice.taxAmount - half));
-      }
-    }
+    for (const [label, amount] of taxRows(shop, invoice)) totalLine(label, amount < 0 ? `- ${formatMoney(sym, -amount)}` : formatMoney(sym, amount));
     if (invoice.loyaltyDiscount > 0) {
       totalLine(`Loyalty (${invoice.pointsRedeemed} pts)`, `- ${formatMoney(sym, invoice.loyaltyDiscount)}`);
     }
     if (invoice.returnValue > 0) totalLine('Returns', `- ${formatMoney(sym, invoice.returnValue)}`);
     if (invoice.creditApplied > 0) totalLine('Store credit used', `- ${formatMoney(sym, invoice.creditApplied)}`);
 
-    const payable = Math.max(0, Math.round((invoice.totalAmount - invoice.returnValue - invoice.creditApplied) * 100) / 100);
+    const payable = Math.max(0, roundMoney(invoice.totalAmount - invoice.returnValue - invoice.creditApplied));
     const hasRefund = invoice.refundValue > 0;
     // Same netting story as receipt.js: on a refund-outcome bill, show where
     // an old due went before the final refund line, or the receipt reads as
@@ -203,7 +196,7 @@ function buildReceiptPdf({ shop, invoice }) {
       const grandLabel = invoice.returnValue > 0 || invoice.creditApplied > 0 ? 'NET PAYABLE' : 'GRAND TOTAL';
       totalLine(grandLabel, formatMoney(sym, payable), true);
       rule(doc);
-      totalLine(`Paid (${invoice.paymentMethod})`, formatMoney(sym, invoice.amountPaid));
+      for (const [label, amount] of paidRows(shop, invoice)) totalLine(label, formatMoney(sym, amount));
       if (invoice.previousDuePaid > 0) {
         totalLine('Old Due Cleared', formatMoney(sym, invoice.previousDuePaid));
         totalLine('Total Collected', formatMoney(sym, invoice.amountPaid + invoice.previousDuePaid), true);

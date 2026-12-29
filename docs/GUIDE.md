@@ -10,8 +10,10 @@ tutorial](../TUTORIAL.md) includes the complete setup guide and screenshot galle
 ### 1. Create your shop
 
 On first launch, create an administrator account with your name, email, and a
-strong password. Enter your shop name and address, then choose the currency and
-tax options that fit your business. Finish setup to open the dashboard. Company
+strong password. Choose your country, enter your shop name and address, then
+check the currency and tax options that fit your business. The country sets the
+tax name, rates, rounding and payment methods; edit them under **Settings → Tax
+& Loyalty**. At checkout, **Split payment** takes one bill in several methods. Finish setup to open the dashboard. Company
 and tax details can be changed later in **Settings**.
 
 ![ShopRetto dashboard showing sales, inventory alerts, and online orders](screenshots/dashboard.png)

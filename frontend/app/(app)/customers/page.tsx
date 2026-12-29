@@ -24,7 +24,7 @@ import { useTranslation } from "@/components/I18nProvider";
 import type { Customer } from "@/lib/types";
 import { queryKeys } from "@/lib/queryKeys";
 
-type Form = { name: string; phone: string; email?: string; gstin?: string };
+type Form = { name: string; phone: string; email?: string; gstin?: string; taxExempt?: boolean };
 
 export default function CustomersPage() {
   const [search, setSearch] = useState("");
@@ -43,6 +43,7 @@ export default function CustomersPage() {
         phone: z.string().trim().min(3, t("customers.errPhoneRequired")),
         email: z.string().trim().optional(),
         gstin: z.string().trim().toUpperCase().optional(),
+        taxExempt: z.boolean().optional(),
       }),
     [t]
   );
@@ -129,7 +130,13 @@ export default function CustomersPage() {
             <Field label={t("customers.name")} error={errors.name?.message} {...register("name")} />
             <Field label={t("customers.phone")} error={errors.phone?.message} {...register("phone")} />
             <Field label={t("customers.emailOptional")} {...register("email")} />
-            {shop?.gstEnabled && <Field label={t("customers.gstinOptional")} {...register("gstin")} />}
+            {shop?.gstEnabled && <Field label={shop.region === "IN" ? t("customers.gstinOptional") : t("customers.taxIdOptional", { label: shop.taxIdLabel })} {...register("gstin")} />}
+            {shop?.gstEnabled && me?.role === "admin" && (
+              <label className="flex items-center gap-2 text-sm sm:col-span-3">
+                <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" {...register("taxExempt")} />
+                {t("customers.taxExempt")}
+              </label>
+            )}
             <div className="flex items-end gap-2 sm:col-span-3">
               <Button type="submit" disabled={isSubmitting}>{t("customers.saveCustomer")}</Button>
               <Button type="button" variant="ghost" onClick={() => setShowForm(false)}>

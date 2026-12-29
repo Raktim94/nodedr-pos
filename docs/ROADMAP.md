@@ -31,6 +31,7 @@ service from the development environment — pilot it before relying on it.
 | | Customer PWA | Verified API; installable page (service worker + manifest) |
 | **v2.1 Omni-channel** | Click-and-collect / delivery orders board for e-commerce orders (API, WooCommerce, Shopify). A food/restaurant QR menu was deliberately **not** included — this is a retail POS | Verified |
 | | WooCommerce / Shopify order webhooks (HMAC) | Verified inbound; outbound stock push **needs a live store** |
+| **v1.11 Global** | Country presets, inclusive or exclusive tax, several taxes per item, exemptions, split payments, 0/3-decimal currencies, cash rounding | Verified by tests and in a browser; **rates need your accountant** |
 | **Also added** | Optional IMEI / serial numbers + warranty (Settings → Features, **off by default**): the IMEI is captured when a unit is **sold** — nothing is registered in stock — printed on the bill and looked up later by scan | Verified |
 | | Bulk product import (CSV/XLSX, preview → commit) | Verified |
 | | External REST API + MCP server (take bills, orders, stock, warranty) | Verified |

@@ -7,6 +7,9 @@ const { CURRENCIES, symbolFor } = require('../lib/currency');
 const { saveSignature } = require('../lib/signatures');
 
 const { getSettings } = require('../lib/settings');
+const { PACKS, packByCode, packOf, regionOf, paymentMethodsOf } = require('../lib/countryPacks');
+const { taxClassesOf } = require('../lib/tax');
+const { decimalsFor, setCurrency } = require('../lib/money');
 const router = express.Router();
 
 // Field validators with NO `.default()` — shared by both schemas below.
@@ -48,6 +51,26 @@ const fields = {
   upiId: z.string().trim().max(100).regex(/^[\w.\-]{2,64}@[A-Za-z][A-Za-z0-9.\-]{1,40}$/, 'Enter a valid UPI id like shop@bank').optional().or(z.literal('')),
   termsText: z.string().trim().max(600).optional().or(z.literal('')),
   cashDrawer: z.boolean(),
+  region: z.enum(PACKS.map((p) => p.code)),
+  taxMode: z.enum(['inclusive', 'exclusive']),
+  taxRounding: z.enum(['line', 'invoice']),
+  taxClasses: z
+    .array(
+      z.object({
+        code: z.string().trim().regex(/^[A-Z0-9_.]{1,20}$/i),
+        name: z.string().trim().min(1).max(60),
+        components: z.array(z.object({ name: z.string().trim().min(1).max(30), rate: z.number().min(0).max(100), compound: z.boolean().optional() })).max(4),
+      })
+    )
+    .max(20)
+    .refine((list) => new Set(list.map((c) => c.code)).size === list.length, { message: 'Tax class codes must be unique' }),
+  cashRounding: z.number().min(0).max(1000),
+  paymentMethods: z
+    .array(z.object({ code: z.string().trim().regex(/^(?!SPLIT$|DUE_ADJUST$)[A-Z0-9_]{2,20}$/), label: z.string().trim().min(1).max(30) }))
+    .min(1)
+    .max(12)
+    .refine((list) => list.some((m) => m.code === 'CASH'), { message: 'Cash cannot be removed' })
+    .refine((list) => new Set(list.map((m) => m.code)).size === list.length, { message: 'Payment methods must be unique' }),
   serialTracking: z.boolean(),
 };
 
@@ -55,6 +78,12 @@ const fields = {
 const createSchema = z.object({
   ...fields,
   currencyCode: fields.currencyCode.default('INR'),
+  region: fields.region.optional(),
+  taxMode: fields.taxMode.optional(),
+  taxRounding: fields.taxRounding.optional(),
+  taxClasses: fields.taxClasses.optional(),
+  cashRounding: fields.cashRounding.optional(),
+  paymentMethods: fields.paymentMethods.optional(),
   gstEnabled: fields.gstEnabled.default(false),
   defaultTaxRate: fields.defaultTaxRate.default(0),
   loyaltyEnabled: fields.loyaltyEnabled.default(false),
@@ -76,10 +105,20 @@ const createSchema = z.object({
 // absent from parsed.data and never touches that column.
 const updateSchema = z.object(fields).partial();
 
-// Derive the currency symbol from the code so the two never drift apart.
-function withSymbol(data) {
-  return { ...data, currencySymbol: symbolFor(data.currencyCode) };
+// The currency symbol follows the code so the two never drift apart, and the
+// lists are stored as JSON text.
+function toRow(data) {
+  const row = { ...data };
+  if (row.currencyCode) {
+    row.currencySymbol = symbolFor(row.currencyCode);
+    setCurrency(row.currencyCode);
+  }
+  for (const key of ['taxClasses', 'paymentMethods']) if (row[key]) row[key] = JSON.stringify(row[key]);
+  return row;
 }
+
+// GET /api/settings/packs — the country packs offered at setup and in settings.
+router.get('/packs', (req, res) => res.json(PACKS));
 
 // The shop's time zone (where "today" starts). `chosen` is false until someone
 // picks one, so the app can offer the browser's zone.
@@ -107,11 +146,13 @@ router.get('/currencies', (req, res) => {
 // (the Settings tabs show "stored" instead).
 const SECRET_COLUMNS = ['terminalConfigEnc', 'smtpConfigEnc', 'syncSecretEnc', 'vfCertEnc', 'vfCertPassEnc'];
 // What an anonymous caller (login / onboarding / QR-menu screens) may see.
-const PUBLIC_COLUMNS = ['id', 'shopName', 'legalName', 'address1', 'address2', 'city', 'state', 'phone', 'currencyCode', 'currencySymbol', 'receiptFooter', 'loyaltyEnabled', 'invoiceLayout', 'gstEnabled', 'showGst'];
+const PUBLIC_COLUMNS = ['id', 'region', 'shopName', 'legalName', 'address1', 'address2', 'city', 'state', 'phone', 'currencyCode', 'currencySymbol', 'receiptFooter', 'loyaltyEnabled', 'invoiceLayout', 'gstEnabled', 'showGst'];
 
 function clientView(settings, authed) {
-  if (!authed) return Object.fromEntries(PUBLIC_COLUMNS.map((k) => [k, settings[k]]));
-  const out = { ...settings };
+  const pack = packOf(settings);
+  const full = { ...settings, region: regionOf(settings), decimals: decimalsFor(settings.currencyCode), taxName: pack.taxName, taxIdLabel: pack.taxIdLabel };
+  if (!authed) return Object.fromEntries([...PUBLIC_COLUMNS, 'decimals', 'taxName', 'taxIdLabel'].map((k) => [k, full[k]]));
+  const out = { ...full, taxClasses: taxClassesOf(settings), paymentMethods: paymentMethodsOf(settings) };
   for (const k of SECRET_COLUMNS) delete out[k];
   return out;
 }
@@ -121,6 +162,14 @@ router.get('/', async (req, res) => {
   if (!settings) return res.json(null);
   res.json(clientView(settings, Boolean(await readSession(req))));
 });
+
+// What the chosen country pack fills in at setup, where the caller said nothing.
+function withPack(data) {
+  if (!data.region) return data;
+  const pack = packByCode(data.region);
+  const keys = ['taxMode', 'taxRounding', 'taxClasses', 'cashRounding', 'paymentMethods'];
+  return { ...data, ...Object.fromEntries(keys.filter((k) => data[k] === undefined).map((k) => [k, pack[k]])) };
+}
 
 // POST /api/settings — onboarding step 2, only once
 router.post('/', async (req, res) => {
@@ -132,7 +181,7 @@ router.post('/', async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
-  const created = await prisma.shopSettings.create({ data: withSymbol(parsed.data) });
+  const created = await prisma.shopSettings.create({ data: toRow(withPack(parsed.data)) });
   res.status(201).json(clientView(created, true));
 });
 
@@ -145,10 +194,7 @@ router.put('/', requireAuth, requireAdmin, requirePasswordConfirm, async (req, r
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
-  const data = { ...parsed.data };
-  if (data.currencyCode) data.currencySymbol = symbolFor(data.currencyCode);
-
-  const updated = await prisma.shopSettings.update({ where: { id: existing.id }, data });
+  const updated = await prisma.shopSettings.update({ where: { id: existing.id }, data: toRow(parsed.data) });
   res.json(clientView(updated, true));
 });
 

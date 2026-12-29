@@ -6,6 +6,8 @@ const { qrSvg } = require('./verifactu/qr');
 
 const { formatMoney, esc } = require('./format');
 const { usesSpanishInvoices } = require('./region');
+const { roundMoney } = require('./money');
+const { taxRows, paidRows, itemTaxName, taxIdLabel, billDate } = require('./billRows');
 // Builds a standalone, self-printing HTML receipt. Loaded into a hidden
 // same-page iframe (see frontend/lib/print.ts) rather than a new tab, it
 // calls window.print() on load — the browser's own print dialog lets the
@@ -16,7 +18,7 @@ function buildReceiptHtml({ shop, invoice }) {
   const sym = shop.currencySymbol || 'Rs.';
   const money = (n) => formatMoney(sym, n);
   const date = new Date(invoice.createdAt || Date.now());
-  const dateStr = date.toLocaleString();
+  const dateStr = billDate(shop, date);
 
   const itemRows = invoice.items
     .map(
@@ -24,7 +26,7 @@ function buildReceiptHtml({ shop, invoice }) {
         <tr>
           <td>${esc(it.name)}${
             shop.gstEnabled && shop.showGst && it.taxRate > 0
-              ? `<div class="sub">${es ? 'IVA' : 'GST'} @ ${it.taxRate}%</div>`
+              ? `<div class="sub">${esc(itemTaxName(shop))} @ ${it.taxRate}%</div>`
               : ''
           }${(it.serials || []).map((s) => `<div class="sub">S/N ${esc(s.serial)}</div>`).join('')}</td>
           <td class="num">${it.quantity}${it.unit ? ` ${esc(it.unit)}` : ''}</td>
@@ -40,18 +42,7 @@ function buildReceiptHtml({ shop, invoice }) {
     const label = invoice.discountType === 'percent' ? `Discount (${invoice.discountValue}%)` : 'Discount';
     totalRows.push([label, `- ${money(invoice.discountAmount)}`]);
   }
-  if (shop.gstEnabled && invoice.taxAmount > 0) {
-    // Prices are MRP — GST-inclusive by law — so these are a breakup of
-    // tax already inside the total above, not additional charges. Labelled
-    // "(incl.)" so the receipt doesn't read as if they should be added.
-    if (es) {
-      totalRows.push(['IVA (incl.)', money(invoice.taxAmount)]);
-    } else {
-      const half = Math.round((invoice.taxAmount / 2 + Number.EPSILON) * 100) / 100;
-      totalRows.push(['CGST (incl.)', money(half)]);
-      totalRows.push(['SGST (incl.)', money(invoice.taxAmount - half)]);
-    }
-  }
+  for (const [label, amount] of taxRows(shop, invoice)) totalRows.push([label, amount < 0 ? `- ${money(-amount)}` : money(amount)]);
   if (invoice.loyaltyDiscount > 0) {
     totalRows.push([`Loyalty (${invoice.pointsRedeemed} pts)`, `- ${money(invoice.loyaltyDiscount)}`]);
   }
@@ -60,7 +51,7 @@ function buildReceiptHtml({ shop, invoice }) {
 
   // With returns/credit, the customer pays (or is refunded) the net, not the
   // raw sale total. Decide the bold bottom line accordingly.
-  const payable = Math.max(0, Math.round((invoice.totalAmount - invoice.returnValue - invoice.creditApplied) * 100) / 100);
+  const payable = Math.max(0, roundMoney(invoice.totalAmount - invoice.returnValue - invoice.creditApplied));
   const hasRefund = invoice.refundValue > 0;
   // On a refund-outcome bill, an old due cleared out of that refund is part
   // of the same netting story (Returns → Old Due Cleared → REFUND), so it
@@ -147,7 +138,7 @@ function buildReceiptHtml({ shop, invoice }) {
       ${esc(shop.address1)}${shop.address2 ? `, ${esc(shop.address2)}` : ''}<br>
       ${[shop.city, shop.state].filter(Boolean).map(esc).join(', ')}
       ${shop.phone ? `<br>Ph: ${esc(shop.phone)}` : ''}
-      ${es && shop.vfNif ? `<br>NIF: ${esc(shop.vfNif)}` : shop.gstEnabled && shop.gstNumber ? `<br>GSTIN: ${esc(shop.gstNumber)}` : ''}
+      ${es && shop.vfNif ? `<br>NIF: ${esc(shop.vfNif)}` : shop.gstEnabled && shop.gstNumber ? `<br>${esc(taxIdLabel(shop))}: ${esc(shop.gstNumber)}` : ''}
     </p>
     <hr class="rule">
     <p class="muted">
@@ -172,7 +163,7 @@ function buildReceiptHtml({ shop, invoice }) {
         ? ''
         : `<hr class="rule">
     <table class="totals">
-      <tr><td>Paid (${esc(invoice.paymentMethod)})</td><td class="num">${money(invoice.amountPaid)}</td></tr>
+      ${paidRows(shop, invoice).map(([l, v]) => `<tr><td>${esc(l)}</td><td class="num">${money(v)}</td></tr>`).join('')}
       ${
         invoice.previousDuePaid > 0
           ? `<tr><td>Old Due Cleared</td><td class="num">${money(invoice.previousDuePaid)}</td></tr>

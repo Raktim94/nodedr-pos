@@ -1,6 +1,8 @@
 const { z } = require('zod');
 const prisma = require('./prisma');
-const { computeSale, round2 } = require('./pricing');
+const { computeSale } = require('./pricing');
+const { roundMoney, roundCash } = require('./money');
+const { packOf, paymentMethodsOf } = require('./countryPacks');
 const { notifyStockChange } = require('./webhooks');
 const { validateSerial, normalizeSerial, addMonths } = require('./serials');
 const { qtySchema } = require('./qty');
@@ -8,12 +10,14 @@ const { hasPerm } = require('../middleware/auth');
 const { parseRates } = require('./fx');
 const terminal = require('./terminal');
 const verifactu = require('./verifactu/service');
+const { verifactuActive } = require('./region');
 
 const { getSettings } = require('./settings');
 const { lacksStock, quantityByProduct } = require('./stock');
 const { netOfSale, allocateTender } = require('./settlement');
 const { httpError } = require('./http');
 const { maxLineRefund, unpaidOnBill, reversePoints } = require('./refunds');
+const methodCode = z.string().regex(/^[A-Z0-9_]{2,20}$/);
 const checkoutSchema = z
   .object({
     customerName: z.string().trim().max(200).optional().or(z.literal('')),
@@ -32,7 +36,11 @@ const checkoutSchema = z
     discountType: z.enum(['percent', 'amount']).nullish(),
     discountValue: z.number().min(0).default(0),
     pointsRedeemed: z.number().int().min(0).default(0),
-    paymentMethod: z.enum(['CASH', 'UPI', 'CARD']).default('CASH'),
+    paymentMethod: methodCode.default('CASH'),
+    // Split tender: how much was handed over by each method. Cash may exceed
+    // what is left (change); the other methods may not.
+    payments: z.array(z.object({ method: methodCode, amount: z.number().positive(), reference: z.string().trim().max(80).optional() })).min(1).max(6).optional(),
+    taxExempt: z.boolean().optional(),
     amountPaid: z.number().min(0).default(0),
     // Old outstanding due the customer chooses to clear as part of this bill.
     // Added on top of the goods total for what the cashier collects.
@@ -67,7 +75,8 @@ const checkoutSchema = z
     externalRef: z.string().trim().min(1).max(120).optional(),
     // Till-side idempotency key: a repeated request returns the first bill.
     clientRef: z.string().trim().min(8).max(64).optional(),
-    customerGstin: z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters').optional().or(z.literal('')),
+    // The buyer's tax number; its format depends on the country pack.
+    customerGstin: z.string().trim().toUpperCase().max(30).optional().or(z.literal('')),
     // Multi-currency: the currency the customer pays in. The RATE is always
     // taken from the server's own table, never from the client.
     payCurrency: z.string().regex(/^[A-Z]{3}$/).optional(),
@@ -113,7 +122,7 @@ async function performCheckout(body, ctx = {}) {
       if (ctx.apiKeyId && body.externalRef && /externalRef/.test(JSON.stringify(e.meta ?? {}))) {
         const prior = await prisma.invoice.findUnique({
           where: { apiKeyId_externalRef: { apiKeyId: ctx.apiKeyId, externalRef: body.externalRef } },
-          include: { items: true },
+          include: { items: true, payments: true },
         });
         if (prior) return { invoice: prior, deduplicated: true };
       }
@@ -152,9 +161,9 @@ async function collectReturns(tx, returns) {
         throw httpError(`Only ${returnable} of "${invItem.name}" can still be returned`, 409);
       }
       const maxRefund = maxLineRefund(original, invItem, rl.quantity);
-      const refund = rl.refundAmount != null ? round2(Math.min(Math.max(0, rl.refundAmount), maxRefund)) : maxRefund;
-      groupRefund = round2(groupRefund + refund);
-      returnValue = round2(returnValue + refund);
+      const refund = rl.refundAmount != null ? roundMoney(Math.min(Math.max(0, rl.refundAmount), maxRefund)) : maxRefund;
+      groupRefund = roundMoney(groupRefund + refund);
+      returnValue = roundMoney(returnValue + refund);
       restock.set(invItem.productId, (restock.get(invItem.productId) || 0) + rl.quantity);
       // If IMEIs were recorded on this line, the return must say which ones come back.
       const soldUnits = await tx.serialUnit.findMany({ where: { invoiceItemId: invItem.id, status: 'SOLD' } });
@@ -181,13 +190,13 @@ async function collectReturns(tx, returns) {
         dueLeft.set(original.customerId, owner.totalDue);
       }
       const left = dueLeft.get(original.customerId);
-      dueAdjusted = round2(Math.max(0, Math.min(groupRefund, left, await unpaidOnBill(tx, original))));
-      dueLeft.set(original.customerId, round2(left - dueAdjusted));
-      dueSetoff = round2(dueSetoff + dueAdjusted);
+      dueAdjusted = roundMoney(Math.max(0, Math.min(groupRefund, left, await unpaidOnBill(tx, original))));
+      dueLeft.set(original.customerId, roundMoney(left - dueAdjusted));
+      dueSetoff = roundMoney(dueSetoff + dueAdjusted);
     }
     returnRecords.push({ invoiceId: original.id, customerId: original.customerId, groupRefund, dueAdjusted, lines, original });
   }
-  return { returnValue: round2(returnValue - dueSetoff), restock, returnRecords, returnSerials };
+  return { returnValue: roundMoney(returnValue - dueSetoff), restock, returnRecords, returnSerials };
 }
 
 // Loads the products being sold and refuses a line the shop can't cover.
@@ -313,7 +322,7 @@ async function persistReturns(tx, { returnRecords, refundValue, refundMode, invo
     await reversePoints(tx, rr.original, rr.lines);
     if (rr.dueAdjusted > 0) {
       const owner = await tx.customer.findUnique({ where: { id: rr.customerId } });
-      await tx.customer.update({ where: { id: owner.id }, data: { totalDue: round2(Math.max(0, owner.totalDue - rr.dueAdjusted)) } });
+      await tx.customer.update({ where: { id: owner.id }, data: { totalDue: roundMoney(Math.max(0, owner.totalDue - rr.dueAdjusted)) } });
     }
     const createdReturn = await tx.return.create({
       data: {
@@ -353,19 +362,49 @@ async function updateCustomerBalances(tx, { customer, computed, dueAmount, previ
   // stored value is always clean (round2 collapses sub-paise noise to
   // exactly 0). Safe read-modify-write: we're inside the checkout
   // $transaction and already hold this customer row.
-  const newTotalDue = round2(customer.totalDue + dueAmount - previousDuePaid);
+  const newTotalDue = roundMoney(customer.totalDue + dueAmount - previousDuePaid);
   const creditDelta = (refundMode === 'CREDIT' ? refundValue : 0) - creditApplied;
-  const newCredit = round2(customer.creditBalance + creditDelta);
+  const newCredit = roundMoney(customer.creditBalance + creditDelta);
   await tx.customer.update({
     where: { id: customer.id },
     data: {
       loyaltyPoints: { increment: computed.pointsEarned - computed.pointsRedeemed },
-      totalSpent: round2(customer.totalSpent + computed.totalAmount),
+      totalSpent: roundMoney(customer.totalSpent + computed.totalAmount),
       totalDue: newTotalDue,
       creditBalance: newCredit,
       visits: { increment: 1 },
     },
   });
+}
+
+// Methods this bill may use. Bills from a connected store may always say how
+// the store was paid, whatever the till offers.
+function assertMethods(settings, body, ctx) {
+  const allowed = new Set(paymentMethodsOf(settings).map((m) => m.code));
+  if (ctx.source && ctx.source !== 'POS') for (const m of ['CASH', 'UPI', 'CARD']) allowed.add(m);
+  for (const method of body.payments ? body.payments.map((p) => p.method) : [body.paymentMethod]) {
+    if (!allowed.has(method)) throw httpError(`Payment method ${method} is not enabled for this shop`, 400);
+  }
+}
+
+// Exemption comes from the customer's record (set by an admin) or from an admin
+// at the till: it lowers what is charged, so a cashier cannot just tick it.
+function exemptFor(settings, body, customer, user) {
+  const exempt = body.taxExempt ?? customer?.taxExempt ?? false;
+  if (exempt && !customer?.taxExempt && user && user.role !== 'admin') {
+    throw Object.assign(new Error('Only an admin can make a bill tax exempt'), { status: 403, code: 'PERMISSION_DENIED' });
+  }
+  if (exempt && verifactuActive(settings)) throw httpError('Tax-exempt bills are not supported with VERI*FACTU', 400);
+  return exempt;
+}
+
+// What the split tenders add up to, by cash and everything else.
+function splitTenders(payments, limit) {
+  const sum = (list) => roundMoney(list.reduce((s, p) => s + p.amount, 0));
+  const cash = sum(payments.filter((p) => p.method === 'CASH'));
+  const other = sum(payments.filter((p) => p.method !== 'CASH'));
+  if (other > limit + 1e-9) throw httpError(`Card and other payments (${other}) are more than what is owed (${limit})`, 400);
+  return { cash, other };
 }
 
 async function performCheckoutOnce(body, ctx = {}) {
@@ -374,13 +413,13 @@ async function performCheckoutOnce(body, ctx = {}) {
   if (ctx.apiKeyId && body.externalRef) {
     const prior = await prisma.invoice.findUnique({
       where: { apiKeyId_externalRef: { apiKeyId: ctx.apiKeyId, externalRef: body.externalRef } },
-      include: { items: true },
+      include: { items: true, payments: true },
     });
     if (prior) return { invoice: prior, deduplicated: true };
   }
 
   if (body.clientRef) {
-    const prior = await prisma.invoice.findUnique({ where: { clientRef: body.clientRef }, include: { items: true } });
+    const prior = await prisma.invoice.findUnique({ where: { clientRef: body.clientRef }, include: { items: true, payments: true } });
     if (prior) return { invoice: prior, deduplicated: true };
   }
 
@@ -408,11 +447,18 @@ async function performCheckoutOnce(body, ctx = {}) {
 
       const { customer, pointsRedeemed } = await resolveCustomer(tx, body, settings);
 
+      assertMethods(settings, body, ctx);
+      const pattern = packOf(settings).taxIdPattern;
+      if (body.customerGstin && pattern && !new RegExp(pattern).test(body.customerGstin)) {
+        throw httpError(`Enter a valid ${packOf(settings).taxIdLabel}`, 400);
+      }
+
       const computed = computeSale(lines, {
         discountType: body.discountType || null,
         discountValue: body.discountValue,
         pointsRedeemed,
         settings,
+        exempt: exemptFor(settings, body, customer, ctx.user),
       });
 
       const saleTotal = computed.totalAmount;
@@ -428,12 +474,12 @@ async function performCheckoutOnce(body, ctx = {}) {
       let creditApplied = 0;
       if (body.creditApplied > 0) {
         if (!customer) throw httpError('A customer is required to use store credit', 400);
-        creditApplied = round2(Math.min(body.creditApplied, customer.creditBalance, Math.max(0, saleTotal - returnValue)));
+        creditApplied = roundMoney(Math.min(body.creditApplied, customer.creditBalance, Math.max(0, saleTotal - returnValue)));
       }
 
       // Net the returns and any spent credit against the sale. A positive net
       // is what the customer still pays; a negative net is money owed back.
-      const { payable, grossRefund } = netOfSale({ saleTotal, returnValue, creditApplied });
+      let { payable, grossRefund } = netOfSale({ saleTotal, returnValue, creditApplied });
       let refundMode = null;
       if (grossRefund > 0) {
         refundMode = body.refundMode;
@@ -450,22 +496,43 @@ async function performCheckoutOnce(body, ctx = {}) {
           throw httpError('A customer (with phone number) is required to clear a previous due', 400);
         }
         const cancelled = returnRecords.filter((r) => r.customerId === customer.id).reduce((s, r) => s + r.dueAdjusted, 0);
-        duePaidIntent = round2(Math.max(0, Math.min(body.duePaid, customer.totalDue - cancelled)));
+        duePaidIntent = roundMoney(Math.max(0, Math.min(body.duePaid, customer.totalDue - cancelled)));
       }
 
-      // The card must have paid for everything this bill writes off, including
-      // an old due: otherwise the due is cleared with money that never arrived.
-      const cardMustCover = round2(payable + duePaidIntent);
-      if (verifiedTerminal && verifiedTerminal.amount + 0.005 < cardMustCover) {
-        throw httpError(
-          duePaidIntent > 0
-            ? `The card payment (${verifiedTerminal.amount}) does not cover the bill and the old due (${cardMustCover}). Remove the old due from this bill and collect it separately.`
-            : `Card payment (${verifiedTerminal.amount}) is less than the bill (${payable})`,
-          402
-        );
+      const split = body.payments && grossRefund === 0 ? body.payments : null;
+      if (body.payments && !split) throw httpError('This bill pays money back, so it takes no payments', 400);
+
+      // Countries without small coins round what is paid in cash.
+      let roundingAmount = 0;
+      const paysCash = split ? split.some((p) => p.method === 'CASH') : body.paymentMethod === 'CASH' && !verifiedTerminal;
+      if (paysCash && settings.cashRounding > 0 && payable > 0) {
+        const cashDue = roundMoney(payable - (split ? splitTenders(split, payable + duePaidIntent).other : 0));
+        if (cashDue > 0) {
+          roundingAmount = roundMoney(roundCash(cashDue, settings.cashRounding) - cashDue);
+          payable = roundMoney(payable + roundingAmount);
+          computed.totalAmount = roundMoney(computed.totalAmount + roundingAmount);
+        }
       }
-      const paymentMethod = verifiedTerminal ? 'CARD' : body.paymentMethod;
-      const tenderedCash = paymentMethod === 'CASH' ? body.amountPaid : payable + duePaidIntent;
+
+      const tenders = split ? splitTenders(split, roundMoney(payable + duePaidIntent)) : null;
+      const methods = split ? [...new Set(split.map((p) => p.method))] : [];
+      const paymentMethod = split ? (methods.length > 1 ? 'SPLIT' : methods[0]) : verifiedTerminal ? 'CARD' : body.paymentMethod;
+
+      // The card must have paid for everything it is recorded as paying,
+      // including an old due: otherwise money that never arrived is written off.
+      if (verifiedTerminal) {
+        const cardMustCover = split ? roundMoney(split.filter((p) => p.method === 'CARD').reduce((s, p) => s + p.amount, 0)) : roundMoney(payable + duePaidIntent);
+        if (split && cardMustCover === 0) throw httpError('The card payment is not listed among the payments', 400);
+        if (verifiedTerminal.amount + 0.0005 < cardMustCover) {
+          throw httpError(
+            duePaidIntent > 0
+              ? `The card payment (${verifiedTerminal.amount}) does not cover the bill and the old due (${cardMustCover}). Remove the old due from this bill and collect it separately.`
+              : `Card payment (${verifiedTerminal.amount}) is less than the bill (${cardMustCover})`,
+            402
+          );
+        }
+      }
+      const tenderedCash = tenders ? roundMoney(tenders.cash + tenders.other) : paymentMethod === 'CASH' ? body.amountPaid : payable + duePaidIntent;
       const { amountPaid, previousDuePaid, changeDue, refundValue, dueAmount } = allocateTender({ payable, grossRefund, duePaidIntent, tenderedCash });
 
       // Foreign-currency tender: record what the customer handed over in
@@ -474,7 +541,7 @@ async function performCheckoutOnce(body, ctx = {}) {
       if (body.payCurrency && body.payCurrency !== settings.currencyCode) {
         const rate = parseRates(settings)[body.payCurrency];
         if (!rate) throw httpError(`No exchange rate set for ${body.payCurrency}`, 400);
-        fxFields = { payCurrency: body.payCurrency, payRate: rate, payAmount: round2(amountPaid / rate) };
+        fxFields = { payCurrency: body.payCurrency, payRate: rate, payAmount: roundMoney(amountPaid / rate) };
       }
       // Paying short of the net payable becomes a new due — needs a customer.
       if (dueAmount > 0 && !customer) {
@@ -499,7 +566,26 @@ async function performCheckoutOnce(body, ctx = {}) {
           taxAmount: computed.taxAmount,
           loyaltyDiscount: computed.loyaltyDiscount,
           totalAmount: computed.totalAmount,
+          taxInclusive: computed.taxInclusive,
+          taxExempt: computed.taxExempt,
+          roundingAmount,
           paymentMethod,
+          ...(methods.length > 1
+            ? {
+                payments: {
+                  // What was kept: change comes out of the cash handed over.
+                  create: split
+                    .reduce((rows, p) => {
+                      const row = rows.find((r) => r.method === p.method);
+                      if (row) row.amount = roundMoney(row.amount + p.amount);
+                      else rows.push({ method: p.method, amount: p.amount, reference: p.reference || null });
+                      return rows;
+                    }, [])
+                    .map((r) => (r.method === 'CASH' ? { ...r, amount: roundMoney(r.amount - changeDue) } : r))
+                    .filter((r) => r.amount > 0),
+                },
+              }
+            : {}),
           paymentRef: verifiedTerminal?.id ?? null,
           customerGstin: body.customerGstin || null,
           ...fxFields,
@@ -521,7 +607,7 @@ async function performCheckoutOnce(body, ctx = {}) {
           shiftId: openShift?.id ?? null,
           items: { create: computed.items.map((it, i) => ({ ...it, warrantyMonths: lines[i].product.warrantyMonths || 0, costPrice: lines[i].product.purchasePrice || 0 })) },
         },
-        include: { items: true },
+        include: { items: true, payments: true },
       });
 
       // Spain VERI*FACTU: the sale's fiscal record is written in this same transaction, so a bill is never issued
@@ -532,7 +618,7 @@ async function performCheckoutOnce(body, ctx = {}) {
 
       if (previousDuePaid > 0) {
         await tx.customerDuePayment.create({
-          data: { customerId: customer.id, amount: previousDuePaid, note: `Bill ${invoiceNumber}`, method: paymentMethod },
+          data: { customerId: customer.id, amount: previousDuePaid, note: `Bill ${invoiceNumber}`, method: methods.length > 1 ? (methods.includes('CASH') ? 'CASH' : methods[0]) : paymentMethod },
         });
       }
 

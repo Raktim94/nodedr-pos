@@ -17,7 +17,7 @@ import { useToast } from "@/components/Toast";
 import { useTranslation } from "@/components/I18nProvider";
 import { usePasswordConfirm } from "@/components/PasswordConfirm";
 import { api, ApiError, describeApiError } from "@/lib/api";
-import { formatMoney, round2, currencySymbolOf } from "@/lib/format";
+import { formatMoney, roundMoney, currencySymbolOf } from "@/lib/format";
 import { openReceiptPrint } from "@/lib/print";
 import { loadHardware, receiptVia } from "@/lib/hardware/config";
 import { kickDrawer, printReceiptDirect } from "@/lib/hardware/printing";
@@ -64,6 +64,9 @@ export default function PosPage() {
   const [discountValue, setDiscountValue] = useState(0);
   const [pointsRedeemed, setPointsRedeemed] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
+  // Split tender: the amount typed against each method, or null for one method.
+  const [split, setSplit] = useState<Record<string, string> | null>(null);
+  const [taxExempt, setTaxExempt] = useState(false);
   const [upiUri, setUpiUri] = useState<string | null>(null);
   const [displayLinkOpen, setDisplayLinkOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -96,19 +99,29 @@ export default function PosPage() {
   const sym = currencySymbolOf(shop);
   const money = (n: number) => formatMoney(n, sym);
 
+  const methods = shop?.paymentMethods ?? [{ code: "CASH", label: "Cash" }, { code: "UPI", label: "UPI" }, { code: "CARD", label: "Card" }];
+  const methodName = (code: string) => {
+    const key = paymentMethodKey(code);
+    return key ? t(key) : methods.find((m) => m.code === code)?.label ?? code;
+  };
+  const splitPayments = split ? methods.map((m) => ({ method: m.code, amount: Math.max(0, Number(split[m.code]) || 0) })).filter((p) => p.amount > 0) : undefined;
+  const splitCard = splitPayments?.find((p) => p.method === "CARD")?.amount ?? 0;
+  const splitUpi = splitPayments?.find((p) => p.method === "UPI")?.amount ?? 0;
+  const exempt = taxExempt || Boolean(customer?.taxExempt);
+
   const quote = useMemo(
-    () => quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings: shop }),
-    [cart, discountType, discountValue, pointsRedeemed, shop]
+    () => quoteSale({ cart, discountType, discountValue, pointsRedeemed, settings: shop, exempt }),
+    [cart, discountType, discountValue, pointsRedeemed, shop, exempt]
   );
 
   // Old due the cashier is folding into this bill (capped at what's owed).
-  const returnTotal = round2(returnLines.reduce((s, l) => s + l.refundAmount, 0));
+  const returnTotal = roundMoney(returnLines.reduce((s, l) => s + l.refundAmount, 0));
   // Returned goods from an unpaid bill cancel what is still owed first.
   const unpaidCancelled = customer ? dueSetoff(returnLines, customer.totalDue) : 0;
-  const returnOffset = round2(returnTotal - unpaidCancelled);
-  const dueToClear = customer ? Math.min(Math.max(0, Number(duePaid) || 0), round2(customer.totalDue - unpaidCancelled)) : 0;
+  const returnOffset = roundMoney(returnTotal - unpaidCancelled);
+  const dueToClear = customer ? Math.min(Math.max(0, Number(duePaid) || 0), roundMoney(customer.totalDue - unpaidCancelled)) : 0;
   const creditAvail = customer?.creditBalance ?? 0;
-  const { creditUse, duePaidFinal, changeDue, refundValue, collectTotal, shortNow } = settleBill({
+  const { creditUse, duePaidFinal, changeDue, refundValue, collectTotal, shortNow, rounding, nonCash } = settleBill({
     saleTotal: quote.total,
     returnTotal: returnOffset,
     creditAvail,
@@ -116,7 +129,11 @@ export default function PosPage() {
     dueToClear,
     paymentMethod,
     amountPaid,
+    split: splitPayments,
+    cashRounding: shop?.cashRounding,
   });
+  // Card and wallet payments cannot exceed what is owed; only cash gives change.
+  const overTendered = nonCash > collectTotal + 1e-9;
 
   const { data: hardware } = useQuery({ queryKey: queryKeys.hardware, queryFn: () => api.get<HardwareSettings>("/hardware") });
 
@@ -254,6 +271,8 @@ export default function PosPage() {
     setDiscountValue(0);
     setPointsRedeemed(0);
     setPaymentMethod("CASH");
+    setSplit(null);
+    setTaxExempt(false);
     setAmountPaid("");
     setGstin("");
     setPayCurrency("");
@@ -286,7 +305,7 @@ export default function PosPage() {
       );
 
       // Same bill retried (lost reply, double tap) keeps its key, so it is billed once.
-      const signature = JSON.stringify([cart.map((i) => [i.product.id, i.quantity, i.serials]), returnsPayload, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear]);
+      const signature = JSON.stringify([cart.map((i) => [i.product.id, i.quantity, i.serials]), returnsPayload, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear, splitPayments, exempt]);
       if (attempt.current.signature !== signature) attempt.current = { signature, ref: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}` };
 
       const submitCheckout = (confirmPassword?: string) =>
@@ -299,7 +318,9 @@ export default function PosPage() {
           discountValue: Number(discountValue) || 0,
           pointsRedeemed: Number(pointsRedeemed) || 0,
           paymentMethod,
-          amountPaid: paymentMethod === "CASH" ? (payCurrency && fxRate ? round2((Number(amountPaid) || 0) * fxRate) : Number(amountPaid) || 0) : 0,
+          ...(splitPayments?.length ? { payments: splitPayments } : {}),
+          ...(taxExempt ? { taxExempt: true } : {}),
+          amountPaid: paymentMethod === "CASH" ? (payCurrency && fxRate ? roundMoney((Number(amountPaid) || 0) * fxRate) : Number(amountPaid) || 0) : 0,
           ...(gstin.trim() ? { customerGstin: gstin.trim().toUpperCase() } : {}),
           ...(payCurrency && fxRate ? { payCurrency } : {}),
           ...(terminalPaymentId ? { terminalPaymentId } : {}),
@@ -328,7 +349,7 @@ export default function PosPage() {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       queryClient.invalidateQueries({ queryKey: queryKeys.customers });
       setCompletedSale({ id: invoice.id, invoiceNumber: invoice.invoiceNumber, totalAmount: invoice.totalAmount });
-      const paidCash = invoice.paymentMethod === "CASH";
+      const paidCash = invoice.paymentMethod === "CASH" || Boolean(invoice.payments?.some((p) => p.method === "CASH"));
       // Soundbox-style confirmation: chime for every sale, spoken for UPI/card.
       playPaymentConfirmation(`${money(invoice.totalAmount)}`, !paidCash);
       resetSale();
@@ -363,7 +384,7 @@ export default function PosPage() {
       setIsCheckingOut(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gstin, payCurrency, fxRate, terminalPaymentId, shop?.cashDrawer, cart, returnLines, refundMode, creditUse, customerName, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, dueToClear, canFinalize, isCheckingOut, queryClient, show, withPasswordConfirm, shop?.autoPrintReceipt, shop?.autoPrintMethod, shop?.usbPrinterWidth, t]);
+  }, [gstin, payCurrency, fxRate, terminalPaymentId, shop?.cashDrawer, cart, returnLines, refundMode, creditUse, customerName, customerPhone, discountType, discountValue, pointsRedeemed, paymentMethod, amountPaid, split, taxExempt, exempt, shop?.paymentMethods, dueToClear, canFinalize, isCheckingOut, queryClient, show, withPasswordConfirm, shop?.autoPrintReceipt, shop?.autoPrintMethod, shop?.usbPrinterWidth, t]);
 
   useBarcodeScanner({
     onScan: handleScan,
@@ -413,7 +434,8 @@ export default function PosPage() {
     postDisplay({
       shopName: shop?.shopName ?? "",
       symbol: sym,
-      lines: cart.map((i) => ({ name: i.product.name, qty: i.quantity, unit: i.product.unit, price: effectivePrice(i.product), total: round2(effectivePrice(i.product) * i.quantity) })),
+      decimals: shop?.decimals,
+      lines: cart.map((i) => ({ name: i.product.name, qty: i.quantity, unit: i.product.unit, price: effectivePrice(i.product), total: roundMoney(effectivePrice(i.product) * i.quantity) })),
       subtotal: quote.subtotal,
       discount: quote.discountAmount,
       tax: quote.taxAmount,
@@ -599,13 +621,13 @@ export default function PosPage() {
                     <th className="py-2 pr-4">{t("pos.colItem")}</th>
                     <th className="py-2 pr-4">{t("pos.colQty")}</th>
                     <th className="hidden py-2 pr-4 text-right sm:table-cell">{t("pos.colPrice")}</th>
-                    {shop?.gstEnabled && <th className="hidden py-2 pr-4 text-right sm:table-cell">{t("pos.colGst")}</th>}
+                    {shop?.gstEnabled && <th className="hidden py-2 pr-4 text-right sm:table-cell">{shop.region === "IN" ? t("pos.colGst") : t("pos.colTax")}</th>}
                     <th className="py-2 pr-4 text-right">{t("pos.colTotal")}</th>
                     <th className="py-2" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {cart.map((item) => (
+                  {cart.map((item, index) => (
                     <tr key={item.product.id}>
                       <td className="py-2.5 pr-4 font-medium text-foreground">
                         {item.product.name}
@@ -674,7 +696,7 @@ export default function PosPage() {
                         )}
                       </td>
                       {shop?.gstEnabled && (
-                        <td className="hidden py-2.5 pr-4 text-right text-foreground/50 sm:table-cell">{item.product.taxRate}%</td>
+                        <td className="hidden py-2.5 pr-4 text-right text-foreground/50 sm:table-cell">{quote.lines[index]?.taxRate ?? 0}%</td>
                       )}
                       <td className="py-2.5 pr-4 text-right font-medium text-foreground">
                         {money(effectivePrice(item.product) * item.quantity)}
@@ -725,7 +747,13 @@ export default function PosPage() {
               placeholder={t("pos.walkIn")}
             />
             {shop?.gstEnabled && (
-              <Field label={t("pos.customerGstin")} value={gstin} maxLength={15} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder="22AAAAA0000A1Z5" />
+              <Field label={t("pos.customerTaxId", { label: shop.taxIdLabel })} value={gstin} maxLength={shop.region === "IN" ? 15 : 30} onChange={(e) => setGstin(e.target.value.toUpperCase())} placeholder={shop.region === "IN" ? "22AAAAA0000A1Z5" : ""} />
+            )}
+            {shop?.gstEnabled && me?.role === "admin" && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={exempt} disabled={customer?.taxExempt} onChange={(e) => setTaxExempt(e.target.checked)} />
+                {t("pos.taxExempt")}
+              </label>
             )}
           </Card>
 
@@ -820,34 +848,76 @@ export default function PosPage() {
               />
             </div>
 
-            <h2 className="mt-2 text-base font-semibold text-foreground">{t("pos.payment")}</h2>
-            <div className="grid grid-cols-3 gap-2">
-              {(["CASH", "UPI", "CARD"] as PaymentMethod[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    setPaymentMethod(m);
-                    if (m !== "CARD") setTerminalPaymentId(null);
-                  }}
-                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                    paymentMethod === m
-                      ? "border-brand bg-brand text-brand-foreground"
-                      : "border-border text-foreground/70 hover:bg-surface-muted"
-                  }`}
-                >
-                  {(() => {
-                    const key = paymentMethodKey(m);
-                    return key ? t(key) : m;
-                  })()}
-                </button>
-              ))}
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-foreground">{t("pos.payment")}</h2>
+              <button
+                type="button"
+                aria-pressed={split !== null}
+                onClick={() => {
+                  setSplit(split ? null : {});
+                  setPaymentMethod("CASH");
+                  setAmountPaid("");
+                  setPayCurrency("");
+                  setTerminalPaymentId(null);
+                }}
+                className="rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-surface-muted"
+              >
+                {split ? t("pos.splitOff") : t("pos.splitOn")}
+              </button>
             </div>
-            {paymentMethod === "UPI" && shop?.upiId && collectTotal > 0 && <UpiQr amount={collectTotal} onUri={setUpiUri} />}
-            {paymentMethod === "CARD" && shop?.terminalProvider && shop.terminalProvider !== "none" && collectTotal > 0 && (
+            {split ? (
+              <div className="flex flex-col gap-2">
+                {methods.map((m) => (
+                  <div key={m.code} className="flex items-end gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Field label={methodName(m.code)} type="number" min={0} step="any" inputMode="decimal" value={split[m.code] ?? ""} onChange={(e) => setSplit({ ...split, [m.code]: e.target.value })} />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="whitespace-nowrap"
+                      aria-label={t("pos.splitRestAria", { method: methodName(m.code) })}
+                      onClick={() => {
+                        const others = (splitPayments ?? []).filter((p) => p.method !== m.code).reduce((s, p) => s + p.amount, 0);
+                        const rest = Math.max(0, roundMoney(collectTotal - others));
+                        setSplit({ ...split, [m.code]: rest ? String(rest) : "" });
+                      }}
+                    >
+                      {t("pos.splitRest")}
+                    </Button>
+                  </div>
+                ))}
+                {overTendered && <p role="alert" className="text-sm text-danger">{t("pos.splitOver", { amount: money(collectTotal) })}</p>}
+                {splitUpi > 0 && shop?.upiId && <UpiQr amount={splitUpi} onUri={setUpiUri} />}
+                {splitCard > 0 && shop?.terminalProvider && shop.terminalProvider !== "none" && (
+                  <TerminalCharge amount={splitCard} reference="POS" paymentId={terminalPaymentId} onPaid={setTerminalPaymentId} />
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                {methods.map((m) => (
+                  <button
+                    key={m.code}
+                    type="button"
+                    aria-pressed={paymentMethod === m.code}
+                    onClick={() => {
+                      setPaymentMethod(m.code);
+                      if (m.code !== "CARD") setTerminalPaymentId(null);
+                    }}
+                    className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                      paymentMethod === m.code ? "border-brand bg-brand text-brand-foreground" : "border-border text-foreground/70 hover:bg-surface-muted"
+                    }`}
+                  >
+                    {methodName(m.code)}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!split && paymentMethod === "UPI" && shop?.upiId && collectTotal > 0 && <UpiQr amount={collectTotal} onUri={setUpiUri} />}
+            {!split && paymentMethod === "CARD" && shop?.terminalProvider && shop.terminalProvider !== "none" && collectTotal > 0 && (
               <TerminalCharge amount={collectTotal} reference="POS" paymentId={terminalPaymentId} onPaid={setTerminalPaymentId} />
             )}
-            {paymentMethod === "CASH" && fxCodes.length > 0 && (
+            {!split && paymentMethod === "CASH" && fxCodes.length > 0 && (
               <label className="flex items-center gap-2 text-sm">
                 <Smartphone className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
                 <span className="text-foreground-muted">{t("pos.customerPaysIn")}</span>
@@ -859,12 +929,12 @@ export default function PosPage() {
                 </select>
               </label>
             )}
-            {paymentMethod === "CASH" && payCurrency && fxRate > 0 && (
+            {!split && paymentMethod === "CASH" && payCurrency && fxRate > 0 && (
               <p className="rounded-lg bg-brand-soft px-3 py-2 text-xs text-brand">
-                1 {payCurrency} = {formatMoney(fxRate, sym)} · {formatMoney(collectTotal, sym)} = <b className="tabular">{round2(collectTotal / fxRate).toFixed(2)} {payCurrency}</b>
+                1 {payCurrency} = {formatMoney(fxRate, sym)} · {formatMoney(collectTotal, sym)} = <b className="tabular">{roundMoney(collectTotal / fxRate).toFixed(2)} {payCurrency}</b>
               </p>
             )}
-            {paymentMethod === "CASH" && (
+            {!split && paymentMethod === "CASH" && (
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <Field
@@ -880,7 +950,7 @@ export default function PosPage() {
                   type="button"
                   variant="secondary"
                   className="whitespace-nowrap"
-                  onClick={() => setAmountPaid(String(payCurrency && fxRate ? round2(collectTotal / fxRate) : collectTotal))}
+                  onClick={() => setAmountPaid(String(payCurrency && fxRate ? roundMoney(collectTotal / fxRate) : collectTotal))}
                   disabled={collectTotal === 0}
                 >
                   {t("pos.paidInFull")}
@@ -896,7 +966,11 @@ export default function PosPage() {
                 <>
                   <Row label={adjusted ? t("pos.thisSale") : t("pos.subtotal")} value={money(adjusted ? quote.total : quote.subtotal)} />
                   {!adjusted && quote.discountAmount > 0 && <Row label={t("pos.discount")} value={`- ${money(quote.discountAmount)}`} />}
-                  {!adjusted && shop?.gstEnabled && quote.taxAmount > 0 && <Row label={t("pos.gstIncluded")} value={money(quote.taxAmount)} />}
+                  {!adjusted && shop?.gstEnabled && quote.taxAmount > 0 && (
+                    <Row label={shop.taxMode === "exclusive" ? shop.taxName : t("pos.taxIncluded", { name: shop.taxName })} value={money(quote.taxAmount)} />
+                  )}
+                  {!adjusted && exempt && shop?.gstEnabled && <Row label={t("pos.taxExempt")} value={money(0)} />}
+                  {rounding !== 0 && <Row label={t("pos.cashRounding")} value={`${rounding < 0 ? "- " : "+ "}${money(Math.abs(rounding))}`} />}
                   {!adjusted && quote.loyaltyDiscount > 0 && <Row label={t("pos.loyalty")} value={`- ${money(quote.loyaltyDiscount)}`} />}
                   {returnTotal > 0 && <Row label={t("pos.returns")} value={`- ${money(returnOffset)}`} />}
                   {unpaidCancelled > 0 && <Row label={t("pos.unpaidCancelled")} value={money(unpaidCancelled)} />}
@@ -930,7 +1004,7 @@ export default function PosPage() {
                 <span className="text-xl font-semibold text-foreground">{money(collectTotal)}</span>
               </div>
             )}
-            {paymentMethod === "CASH" && Number(amountPaid) > 0 && changeDue > 0 && (
+            {changeDue > 0 && (split || (paymentMethod === "CASH" && Number(amountPaid) > 0)) && (
               <Row label={t("pos.change")} value={money(changeDue)} />
             )}
             {shortNow > 0 && (
@@ -945,7 +1019,7 @@ export default function PosPage() {
             )}
             <Button
               onClick={finalizeSale}
-              disabled={!canFinalize || isCheckingOut}
+              disabled={!canFinalize || isCheckingOut || overTendered}
               className="mt-2 w-full"
             >
               {isCheckingOut

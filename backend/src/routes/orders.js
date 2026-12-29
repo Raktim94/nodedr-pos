@@ -55,7 +55,7 @@ router.patch('/:id/status', wrap(async (req, res) => {
 router.post('/:id/collect', wrap(async (req, res) => {
   const p = z.object({
     bill: z.boolean().optional(),
-    paymentMethod: z.enum(['CASH', 'UPI', 'CARD']).default('CASH'),
+    paymentMethod: z.string().regex(/^[A-Z0-9_]{2,20}$/).default('CASH'),
     amountPaid: z.number().min(0).default(0),
     serials: z.record(z.string(), z.array(z.string().trim().min(1).max(64)).max(1000)).default({}),
   }).parse(req.body ?? {});

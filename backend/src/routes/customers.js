@@ -3,7 +3,9 @@ const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, requirePerm } = require('../middleware/auth');
 const { makePortalToken } = require('../lib/publicLink');
-const { round2 } = require('../lib/pricing');
+const { roundMoney } = require('../lib/money');
+const { getSettings } = require('../lib/settings');
+const { paymentMethodsOf } = require('../lib/countryPacks');
 
 const { publicBaseUrl, httpError } = require('../lib/http');
 const router = express.Router();
@@ -13,7 +15,8 @@ const customerSchema = z.object({
   name: z.string().trim().min(1).max(160),
   phone: z.string().trim().min(3).max(30),
   email: z.string().trim().max(200).optional().or(z.literal('')),
-  gstin: z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 characters').optional().or(z.literal('')),
+  gstin: z.string().trim().toUpperCase().max(30).optional().or(z.literal('')), // tax number; format per country pack
+  taxExempt: z.boolean().optional(),
 });
 
 // GET /api/customers?q=search
@@ -50,7 +53,7 @@ router.get('/due-summary', async (req, res) => {
     prisma.customer.aggregate({ where: { totalDue: { gt: 0 } }, _sum: { totalDue: true } }),
     prisma.customer.count({ where: { totalDue: { gt: 0 } } }),
   ]);
-  res.json({ totalDue: round2(agg._sum.totalDue || 0), customersWithDue: count });
+  res.json({ totalDue: roundMoney(agg._sum.totalDue || 0), customersWithDue: count });
 });
 
 // GET /api/customers/top-due?limit=5 — dashboard widget, customers who owe
@@ -111,13 +114,14 @@ router.post('/', requirePerm('customers'), async (req, res) => {
   const existing = await prisma.customer.findUnique({ where: { phone: parsed.data.phone } });
   if (existing) return res.status(409).json({ error: 'A customer with that phone already exists', customer: existing });
 
+  if (parsed.data.taxExempt && req.user.role !== 'admin') return res.status(403).json({ error: 'Only an admin can mark a customer tax exempt' });
   const customer = await prisma.customer.create({ data: parsed.data });
   res.status(201).json(customer);
 });
 
 const settleDueSchema = z.object({
   amount: z.number().positive(),
-  method: z.enum(['CASH', 'UPI', 'CARD']).default('CASH'),
+  method: z.string().regex(/^[A-Z0-9_]{2,20}$/).default('CASH'),
   note: z.string().trim().max(200).optional().or(z.literal('')),
 });
 
@@ -132,6 +136,11 @@ router.post('/:id/settle-due', requirePerm('customers'), async (req, res) => {
   const parsed = settleDueSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
+  }
+
+  const shop = await getSettings();
+  if (!paymentMethodsOf(shop).some((m) => m.code === parsed.data.method)) {
+    return res.status(400).json({ error: `Payment method ${parsed.data.method} is not enabled for this shop` });
   }
 
   try {
@@ -149,7 +158,7 @@ router.post('/:id/settle-due', requirePerm('customers'), async (req, res) => {
       // Compute + round in JS rather than a DB-side float `decrement`, so a
       // fully-settled due lands on exactly 0 and can never leave sub-paise
       // residue that keeps displaying as an uncleared balance.
-      const newTotalDue = round2(existing.totalDue - amount);
+      const newTotalDue = roundMoney(existing.totalDue - amount);
       return tx.customer.update({ where: { id }, data: { totalDue: newTotalDue } });
     });
     res.json(customer);
@@ -178,6 +187,7 @@ router.put('/:id', requirePerm('customers'), async (req, res) => {
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });
   }
+  if (parsed.data.taxExempt !== undefined && req.user.role !== 'admin') return res.status(403).json({ error: 'Only an admin can change tax exemption' });
   try {
     const customer = await prisma.customer.update({ where: { id }, data: parsed.data });
     res.json(customer);

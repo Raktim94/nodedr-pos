@@ -52,8 +52,9 @@ Running a restaurant or café? See [OrderRestro](https://github.com/Raktim94/ord
 
 Check these before you choose it.
 
-- **Prices are tax-inclusive.** Tax is never added on top at checkout, which suits VAT and GST countries more than US-style sales tax.
-- **The tax is labelled GST** on screens and receipts (IVA for Spanish invoicing).
+- **Tax presets are a starting point,** not advice. Check the rates with your accountant. Country-specific filing and fiscal hardware are not included, apart from India's GSTR-1 export and Spain's VERI\*FACTU.
+- **Extra payment methods only record the payment.** UPI QR and card terminals are the only built-in payment links.
+- **Money is stored as decimals,** rounded to your currency. Moving to whole minor units is [still open](https://github.com/Raktim94/shopretto/issues/65).
 - **Two interface languages:** English and Spanish.
 - **Printing from the server over USB needs a Linux till.** Elsewhere use a [network, Bluetooth or other printer](docs/HARDWARE.md#connecting-your-hardware), or the browser dialog.
 - **Newer hardware paths are not yet tried on physical devices.** See [what was tested](docs/HARDWARE.md#what-has-been-tested).
@@ -116,7 +117,7 @@ Sample data, shown in Indian rupees. Pick your own currency at setup.
 
 | Area | What you get |
 | --- | --- |
-| **Checkout** | Barcode and camera scanning, per-product and per-bill discounts, cash with change, card, UPI QR, customer display on a second screen |
+| **Checkout** | Barcode and camera scanning, per-product and per-bill discounts, cash with change, card, UPI QR, split payments, your own payment methods, customer display on a second screen |
 | **Inventory** | Stock levels and low-stock alerts, CSV/Excel import, product photos, online product lookup, label printing with EAN-13 and QR |
 | **Purchasing** | Suppliers, purchase orders, reorder suggestions |
 | **Customers** | Loyalty points, store credit, pay-later balances |
@@ -130,9 +131,10 @@ Sample data, shown in Indian rupees. Pick your own currency at setup.
 
 ## Around the world
 
-- **Money:** more than 50 currencies, chosen in Settings.
+- **Money:** more than 50 currencies, including those with no decimals or three, and cash rounding.
+- **Countries:** presets for India, Spain, US, Canada, UK, Germany, France, Japan, the Gulf, Australia, New Zealand, Singapore, Brazil, Kenya, or set your own.
 - **Languages:** English and Spanish, switched from the top bar.
-- **Tax:** tax-inclusive pricing with a region-neutral VAT / sales-tax summary export.
+- **Tax:** inside the price or added at the till, several taxes per item, exemptions, and a tax summary export.
 - **India:** GSTIN, HSN/SAC codes, GSTR-1 exports and UPI QR.
 - **Spain:** VERI\*FACTU is implemented but **not certified** and not tested against the live AEAT portal. Read [the details](docs/verifactu.md) before relying on it.
 

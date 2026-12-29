@@ -38,6 +38,8 @@ product). A product without a SKU is invisible to the API and MCP.
 `receiptUrl` is a signed, expiring (30-day) link to the bill PDF that anyone can
 open — share it with the customer.
 
+Tax follows the shop's settings: if it adds tax at the till, a bill's total is higher than the sum of your item prices, so read `totalAmount` from the response.
+
 ### Webhooks (optional, per key, `https://` only)
 
 HMAC-SHA256 of the raw body in `X-Nodedr-Signature: sha256=<hex>`.

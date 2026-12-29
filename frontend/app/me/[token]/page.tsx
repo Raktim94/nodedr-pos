@@ -9,7 +9,7 @@ import type { TranslationKey } from "@/lib/i18n";
 // Customer portal (installable PWA): loyalty balance, dues, recent receipts
 // and shop announcements. The signed link in the URL is the credential.
 interface Portal {
-  shop: { shopName: string; currencySymbol: string; loyaltyEnabled: boolean; phone: string | null };
+  shop: { shopName: string; currencySymbol: string; decimals?: number; loyaltyEnabled: boolean; phone: string | null };
   customer: { name: string; loyaltyPoints: number; totalDue: number; creditBalance: number; visits: number };
   announcements: { title: string; body: string; createdAt: string }[];
   receipts: { invoiceNumber: string; totalAmount: number; createdAt: string; url: string }[];
@@ -53,7 +53,7 @@ export default function CustomerPortal() {
         )}
         <div className="card-surface p-4">
           <Wallet className="mb-2 h-5 w-5 text-brand" aria-hidden="true" />
-          <p className="num-xl">{sym} {(data.customer.creditBalance - data.customer.totalDue).toFixed(2)}</p>
+          <p className="num-xl">{sym} {(data.customer.creditBalance - data.customer.totalDue).toFixed(data.shop.decimals ?? 2)}</p>
           <p className="text-xs text-foreground-muted">{data.customer.totalDue > 0 ? t("me.balanceOwed") : t("me.storeCredit")}</p>
         </div>
       </div>
@@ -80,7 +80,7 @@ export default function CustomerPortal() {
                 <span className="block text-sm font-medium">{r.invoiceNumber}</span>
                 <span className="text-xs text-foreground-muted">{new Date(r.createdAt).toLocaleDateString()}</span>
               </span>
-              <span className="tabular text-sm font-semibold">{sym} {r.totalAmount.toFixed(2)}</span>
+              <span className="tabular text-sm font-semibold">{sym} {r.totalAmount.toFixed(data.shop.decimals ?? 2)}</span>
             </a>
           </li>
         ))}
