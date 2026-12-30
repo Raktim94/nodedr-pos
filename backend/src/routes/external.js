@@ -4,17 +4,20 @@ const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireApiKey } = require('../middleware/apiKeyAuth');
-const { notifyStockChange } = require('../lib/webhooks');
+const { notifyStockChange, enqueue } = require('../lib/webhooks');
+const storefront = require('../lib/storefront');
+const { openapi } = require('../lib/openapi');
+const { readProductImage } = require('../lib/productImages');
 const { receiptUrl } = require('../lib/publicLink');
 const { createExternalBill, publicInvoice, findOwnBill } = require('../lib/externalBills');
 const orders = require('../lib/orders');
-const { qtySchema } = require('../lib/qty');
 const { buildInvoicePdf } = require('../lib/pdfInvoice');
 const { buildReceiptPdf } = require('../lib/pdf');
 const verifactu = require('../lib/verifactu/service');
 const { lookupWarranty } = require('../lib/warranty');
 
 const { getSettings } = require('../lib/settings');
+const { productData } = require('../lib/catalogView');
 const { publicBaseUrl, httpError } = require('../lib/http');
 const { writeStockLevel } = require('../lib/stock');
 const { ORDER_STATUS, ORDER_STATUSES } = require('../lib/statuses');
@@ -28,28 +31,24 @@ const router = express.Router();
 router.use(
   rateLimit({
     windowMs: 60 * 1000,
-    limit: 120,
+    // A website's server calls from one address for all its shoppers.
+    limit: Number(process.env.EXTERNAL_RATE_LIMIT) || 600,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many requests — slow down.' },
   })
 );
 
-function publicProduct(p) {
-  return {
-    sku: p.sku,
-    barcode: p.barcode,
-    name: p.name,
-    category: p.category,
-    stock: p.stock,
-    unit: p.unit,
-    sellingPrice: p.sellingPrice,
-    taxRate: p.taxRate,
-    trackSerial: p.trackSerial,
-    warrantyMonths: p.warrantyMonths,
-    updatedAt: p.updatedAt,
-  };
-}
+// Product photos, for <img> tags on a shop's website: no key (a browser can't
+// send one), and only photos of products that are published with a SKU. 
+router.get('/images/:name', async (req, res) => {
+  const { name } = req.params;
+  const used = await prisma.product.findFirst({ where: { imageFile: name, sku: { not: null } }, select: { id: true } });
+  const bytes = used && readProductImage(name);
+  if (!bytes) return res.status(404).json({ error: 'Not found' });
+  res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+  res.type(name.split('.').pop()).send(bytes);
+});
 
 const baseUrl = publicBaseUrl;
 
@@ -66,14 +65,14 @@ router.get('/products', requireApiKey({ scope: 'products:read' }), async (req, r
     if (!Number.isNaN(d.getTime())) where.updatedAt = { gt: d };
   }
   if (req.query.q) where.name = { contains: String(req.query.q).slice(0, 80) };
+  if (req.query.category) where.category = String(req.query.category).slice(0, 80);
   const [products, total] = await Promise.all([
     prisma.product.findMany({ where, orderBy: { id: 'asc' }, take: limit, skip: offset }),
     prisma.product.count({ where }),
   ]);
   res.set('X-Total-Count', String(total));
   // `available` = stock minus units reserved by open orders.
-  const held = await orders.reservedByProduct(prisma, products.map((p) => p.id));
-  res.json(products.map((p) => ({ ...publicProduct(p), available: Math.max(0, p.stock - (held.get(p.id) || 0)) })));
+  res.json(await storefront.productViews(products, baseUrl(req)));
 });
 
 // GET /api/external/products/:sku — single lookup, for a storefront that
@@ -83,7 +82,19 @@ router.get('/products/:sku', requireApiKey({ scope: 'products:read' }), async (r
   // Only SKU-linked products are ever exposed: a product with no SKU stays invisible.
   const product = await prisma.product.findFirst({ where: { sku: { not: null }, OR: [{ sku: req.params.sku }, { barcode: req.params.sku }] } });
   if (!product) return res.status(404).json({ error: 'No product linked to that SKU' });
-  res.json(publicProduct(product));
+  res.json((await storefront.productViews([product], baseUrl(req)))[0]);
+});
+
+// Create or update a product by SKU, so a shop can fill its catalogue from its
+// website, a script or an AI agent.
+router.put('/products/:sku', requireApiKey({ scope: 'products:write' }), async (req, res) => {
+  try {
+    const { product, created } = await storefront.upsertProduct(req.params.sku, req.body);
+    res.status(created ? 201 : 200).json((await storefront.productViews([product], baseUrl(req)))[0]);
+  } catch (err) {
+    const e = storefront.errorOf(err, 'Product save failed');
+    res.status(e.status).json(e.body);
+  }
 });
 
 const stockSchema = z
@@ -149,7 +160,7 @@ router.patch('/products/:sku/stock', requireApiKey({ scope: 'stock:write' }), as
         nextStock,
         `Insufficient stock for "${product.name}" (have ${product.stock}, requested change ${delta ?? `set ${set}`})`
       );
-      const result = publicProduct(updated);
+      const result = productData(updated);
       // Stored in the same transaction as the stock change: both or neither.
       if (idempotencyKey) await tx.idempotencyKey.create({ data: { apiKeyId, key: idempotencyKey, requestHash: hash, response: JSON.stringify(result) } });
       return result;
@@ -217,32 +228,13 @@ router.get('/warranty/:serial', requireApiKey({ scope: 'warranty:read' }), async
 
 // ---- Orders (click-and-collect / delivery) -----------------------------------
 // An order reserves stock without billing; the shop bills it on hand-over.
-const orderSchema = z.object({
-  externalId: z.string().trim().min(1).max(120),
-  fulfilment: z.enum(['PICKUP', 'DELIVERY']).default('PICKUP'),
-  customer: z.object({ name: z.string().trim().max(160).optional(), phone: z.string().trim().max(30).optional(), email: z.string().trim().max(200).optional() }).optional(),
-  items: z.array(z.object({ sku: z.string().trim().min(1).max(64).optional(), barcode: z.string().trim().min(1).max(64).optional(), quantity: qtySchema }).refine((i) => i.sku || i.barcode, { message: 'sku or barcode required' })).min(1).max(200),
-  note: z.string().trim().max(300).optional(),
-  paid: z.boolean().default(false),
-  paymentRef: z.string().trim().max(120).optional(),
-});
-
 router.post('/orders', requireApiKey({ scope: 'orders:write' }), async (req, res) => {
-  const p = orderSchema.safeParse(req.body);
-  if (!p.success) return res.status(400).json({ error: 'Invalid input', details: p.error.flatten() });
   try {
-    const codes = [...new Set(p.data.items.flatMap((i) => [i.sku, i.barcode].filter(Boolean)))];
-    const products = await prisma.product.findMany({ where: { sku: { not: null }, OR: [{ sku: { in: codes } }, { barcode: { in: codes } }] } });
-    const items = p.data.items.map((i) => {
-      const pr = products.find((x) => (i.sku && x.sku === i.sku) || (i.barcode && x.barcode === i.barcode));
-      if (!pr) throw httpError(`No product found for ${i.sku || i.barcode}`, 404);
-      return { productId: pr.id, quantity: i.quantity };
-    });
-    const { order, deduplicated } = await orders.createOrder({ ...p.data, items, channel: 'API', apiKeyId: req.apiKey.id });
+    const { order, deduplicated } = await storefront.placeOrder(req.body, req.apiKey.id);
     res.status(deduplicated ? 200 : 201).json({ deduplicated, order: orders.publicOrder(order) });
   } catch (err) {
-    if (!err.status) console.error(err);
-    res.status(err.status || 500).json({ error: err.status ? err.message : 'Order failed' });
+    const e = storefront.errorOf(err, 'Order failed');
+    res.status(e.status).json(e.body);
   }
 });
 
@@ -272,6 +264,19 @@ router.get('/orders/:ref', requireApiKey({ scope: 'orders:write' }), async (req,
   res.json(orders.publicOrder(o));
 });
 
+router.post('/orders/:ref/payment', requireApiKey({ scope: 'orders:write' }), async (req, res) => {
+  const p = z.object({ paymentRef: z.string().trim().min(1).max(120) }).safeParse(req.body);
+  if (!p.success) return res.status(400).json({ error: 'Invalid input', details: p.error.flatten() });
+  const o = await findOwnOrder(req);
+  if (!o) return res.status(404).json({ error: 'Order not found' });
+  try {
+    res.json(orders.publicOrder(await orders.markPaid(o.id, p.data.paymentRef)));
+  } catch (err) {
+    const e = storefront.errorOf(err, 'Payment update failed');
+    res.status(e.status).json(e.body);
+  }
+});
+
 router.post('/orders/:ref/cancel', requireApiKey({ scope: 'orders:write' }), async (req, res) => {
   const o = await findOwnOrder(req);
   if (!o) return res.status(404).json({ error: 'Order not found' });
@@ -280,6 +285,36 @@ router.post('/orders/:ref/cancel', requireApiKey({ scope: 'orders:write' }), asy
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
+});
+
+// ---- Shop, catalogue helpers and cart ----------------------------------------
+const answer = (fn) => async (req, res) => {
+  try {
+    res.json(await fn(req));
+  } catch (err) {
+    const e = storefront.errorOf(err, 'Request failed');
+    res.status(e.status).json(e.body);
+  }
+};
+router.get('/store', requireApiKey({ scope: 'products:read' }), answer(() => storefront.storeInfo()));
+router.get('/categories', requireApiKey({ scope: 'products:read' }), answer(() => storefront.categories()));
+router.post('/quote', requireApiKey({ scope: 'products:read' }), answer((req) => storefront.quote(req.body)));
+
+// The machine-readable description of this API (no key: it holds no shop data).
+router.get('/openapi.json', (req, res) => res.json(openapi(`${baseUrl(req)}/api/external`)));
+
+// ---- Webhooks ------------------------------------------------------------------
+// Send a signed test event, and see what happened to recent ones.
+router.post('/webhooks/test', requireApiKey(), async (req, res) => {
+  if (!req.apiKey.webhookUrl) return res.status(409).json({ error: 'This API key has no webhook URL (Settings > Integrations)' });
+  await enqueue([req.apiKey], 'ping', { data: { message: 'Webhook test' } });
+  res.status(202).json({ queued: true });
+});
+router.get('/webhooks/deliveries', requireApiKey(), async (req, res) => {
+  const rows = await prisma.webhookDelivery.findMany({ where: { apiKeyId: req.apiKey.id }, orderBy: { id: 'desc' }, take: 50 });
+  res.json(rows.map(({ id, event, attempts, createdAt, deliveredAt, failedAt, nextAttemptAt, lastError }) => ({
+    id, event, attempts, createdAt, deliveredAt, failedAt, lastError, nextAttemptAt: deliveredAt || failedAt ? null : nextAttemptAt,
+  })));
 });
 
 module.exports = router;

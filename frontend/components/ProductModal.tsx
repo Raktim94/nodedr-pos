@@ -36,6 +36,7 @@ function buildProductSchema(t: TranslateFn) {
     sku: z.string().trim().optional(),
     name: z.string().trim().min(1, t("productModal.errNameRequired")),
     category: z.string().trim().optional(),
+    description: z.string().trim().max(5000).optional(),
     hsn: z.string().trim().optional(),
     unit: z.string().trim().optional(),
     purchasePrice: z.number().min(0, t("productModal.errMin0")),
@@ -99,6 +100,7 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
       sku: product?.sku ?? "",
       name: product?.name ?? prefill?.name ?? "",
       category: product?.category ?? prefill?.category ?? "",
+      description: product?.description ?? "",
       hsn: product?.hsn ?? "",
       unit: product?.unit ?? "",
       purchasePrice: product?.purchasePrice ?? 0,
@@ -270,6 +272,10 @@ export function ProductModal({ mode, product, initialBarcode, prefill, onClose }
             <Field label={t("productModal.category")} list="category-options" {...register("category")} />
             <Select label={t("productModal.unit")} options={unitOptions} {...register("unit")} />
           </div>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            {t("productModal.description")}
+            <textarea rows={3} maxLength={5000} className="rounded-lg border border-border bg-surface px-3 py-2.5 text-sm font-normal" {...register("description")} />
+          </label>
           {gst && shop?.region === "IN" && <Field label={t("productModal.hsn")} list="hsn-options" {...register("hsn")} />}
           <datalist id="category-options">
             {categoryOptions.map((c) => (

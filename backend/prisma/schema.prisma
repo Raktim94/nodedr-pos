@@ -89,6 +89,10 @@ model ShopSettings {
   // Optional feature switch: ask for an IMEI / serial number at the moment of
   // sale (and track warranty from it). Off by default — most shops don't need it.
   serialTracking Boolean  @default(false)
+  // Online orders
+  deliveryFee       Float @default(0)
+  freeDeliveryAbove Float @default(0) // 0 = never free
+  minOrderValue     Float @default(0)
   // Hardware
   cashDrawer     Boolean  @default(false) // pulse the cash drawer on a cash sale (ESC/POS via the receipt printer)
   // Card terminal (Stripe Terminal / Square Terminal). Provider secrets are
@@ -136,6 +140,7 @@ model Product {
   sku           String?       @unique
   name          String
   category      String?
+  description   String? // shown by online storefronts
   hsn           String?
   unit          String? // UQC code, e.g. "PCS", "KGS" — see frontend/lib/masters.ts UQC_UNITS
   purchasePrice Float
@@ -502,7 +507,11 @@ model Order {
   customerPhone String?
   customerEmail String?
   note        String?
-  total       Float     @default(0)
+  total       Float     @default(0) // goods + tax + delivery
+  taxAmount   Float     @default(0)
+  deliveryFee Float     @default(0)
+  shippingAddress String? // JSON {line1,line2,city,state,postalCode,country}
+  holdExpiresAt DateTime? // unpaid order is cancelled after this
   paid        Boolean   @default(false)
   paymentRef  String?
   apiKeyId    Int?
@@ -679,4 +688,21 @@ model InvoicePayment {
   invoice   Invoice @relation(fields: [invoiceId], references: [id])
 
   @@index([invoiceId])
+}
+
+// Outbox of signed webhooks: survives a restart and is retried with backoff.
+model WebhookDelivery {
+  id            Int       @id @default(autoincrement())
+  apiKeyId      Int
+  event         String
+  payload       String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  deliveredAt   DateTime?
+  failedAt      DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+
+  @@index([deliveredAt, failedAt, nextAttemptAt])
+  @@index([apiKeyId, id])
 }

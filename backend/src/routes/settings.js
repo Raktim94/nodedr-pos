@@ -72,6 +72,10 @@ const fields = {
     .refine((list) => list.some((m) => m.code === 'CASH'), { message: 'Cash cannot be removed' })
     .refine((list) => new Set(list.map((m) => m.code)).size === list.length, { message: 'Payment methods must be unique' }),
   serialTracking: z.boolean(),
+  // Online orders
+  deliveryFee: z.number().min(0).max(1_000_000),
+  freeDeliveryAbove: z.number().min(0).max(100_000_000),
+  minOrderValue: z.number().min(0).max(100_000_000),
 };
 
 // POST (onboarding, create-once): every field required or defaulted.
@@ -99,6 +103,9 @@ const createSchema = z.object({
   invoiceLayout: fields.invoiceLayout.default('receipt'),
   cashDrawer: fields.cashDrawer.default(false),
   serialTracking: fields.serialTracking.default(false),
+  deliveryFee: fields.deliveryFee.default(0),
+  freeDeliveryAbove: fields.freeDeliveryAbove.default(0),
+  minOrderValue: fields.minOrderValue.default(0),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply

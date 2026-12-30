@@ -2,6 +2,15 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
+## What's new in 1.12.0 (not released yet)
+
+**Run your own online store on ShopRetto.**
+- API and MCP: product photos and descriptions, categories, shop details, cart quote, add and edit products.
+- Orders: delivery address, delivery charge, minimum order, mark as paid, automatic release of unpaid holds.
+- Webhooks are saved and retried for about 8 hours, with new product events and a test button in the API.
+- OpenAPI description at `/api/external/openapi.json`.
+- Fixed: the API now returns the discounted `price`; order totals include tax added at the till; links behind the web proxy use your address.
+
 ## What's new in 1.11.0
 
 - **Choose your country** at setup, or later under Settings → Tax & Loyalty. It fills in the tax name, tax-ID

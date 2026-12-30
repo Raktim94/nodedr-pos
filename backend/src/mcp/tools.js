@@ -10,22 +10,20 @@ const { lookupWarranty } = require('../lib/warranty');
 const { receiptUrl } = require('../lib/publicLink');
 const { notifyStockChange } = require('../lib/webhooks');
 const orders = require('../lib/orders');
+const storefront = require('../lib/storefront');
+const { productData } = require('../lib/catalogView');
 
 const { writeStockLevel } = require('../lib/stock');
 const { httpError } = require('../lib/http');
 const text = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 const fail = (message) => ({ content: [{ type: 'text', text: JSON.stringify({ error: message }) }], isError: true });
 
-const product = (p) => ({
-  sku: p.sku, barcode: p.barcode, name: p.name, category: p.category, stock: p.stock, unit: p.unit,
-  sellingPrice: p.sellingPrice, taxRate: p.taxRate, trackSerial: p.trackSerial, warrantyMonths: p.warrantyMonths,
-});
-
 function wrap(fn) {
   return async (args) => {
     try {
       return await fn(args);
     } catch (err) {
+      if (err.name === 'ZodError') return fail(`Invalid input: ${err.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`);
       if (!err.status) console.error('mcp tool error', err);
       return fail(err.status && err.status < 500 ? err.message : 'Tool failed');
     }
@@ -51,7 +49,7 @@ function registerTools(server, { apiKey, scopes, baseUrl }) {
           orderBy: { name: 'asc' },
           take: limit,
         });
-        return text(rows.map(product));
+        return text(await storefront.productViews(rows, baseUrl));
       })
     );
 
@@ -64,7 +62,48 @@ function registerTools(server, { apiKey, scopes, baseUrl }) {
       },
       wrap(async ({ code }) => {
         const p = await prisma.product.findFirst({ where: { sku: { not: null }, OR: [{ sku: code }, { barcode: code }] } });
-        return p ? text(product(p)) : fail('No product with that SKU/barcode');
+        return p ? text((await storefront.productViews([p], baseUrl))[0]) : fail('No product with that SKU/barcode');
+      })
+    );
+  }
+
+  if (has('products:read')) {
+    server.registerTool('get_store', { title: 'Get store', description: 'Shop name, address, currency, delivery charge and minimum order.', inputSchema: {} }, wrap(async () => text(await storefront.storeInfo())));
+    server.registerTool('list_categories', { title: 'List categories', description: 'Product categories with how many products each has.', inputSchema: {} }, wrap(async () => text(await storefront.categories())));
+    server.registerTool(
+      'quote_cart',
+      {
+        title: 'Quote a cart',
+        description: 'Price a cart (discounts, tax, delivery charge) and check stock without creating an order.',
+        inputSchema: { fulfilment: z.enum(['PICKUP', 'DELIVERY']).default('PICKUP'), items: z.array(z.object({ sku: z.string().min(1), quantity: z.number().positive() })).min(1).max(200) },
+      },
+      wrap(async (a) => text(await storefront.quote(a)))
+    );
+  }
+
+  if (has('products:write')) {
+    server.registerTool(
+      'save_product',
+      {
+        title: 'Create or update a product',
+        description: 'Create the product with this SKU (name and price required) or change only the fields given. stock is the opening stock of a new product only. image is base64 PNG/JPEG/WebP.',
+        inputSchema: {
+          sku: z.string().min(1).max(64),
+          name: z.string().min(1).max(200).optional(),
+          price: z.number().min(0).optional(),
+          purchasePrice: z.number().min(0).optional(),
+          description: z.string().max(5000).optional(),
+          category: z.string().max(80).optional(),
+          barcode: z.string().max(64).optional(),
+          unit: z.string().max(10).optional(),
+          taxRate: z.number().min(0).max(100).optional(),
+          stock: z.number().min(0).optional(),
+          image: z.string().max(1_200_000).optional(),
+        },
+      },
+      wrap(async ({ sku, ...fields }) => {
+        const { product, created } = await storefront.upsertProduct(sku, fields);
+        return text({ created, product: productData(product, { baseUrl }) });
       })
     );
   }
@@ -86,7 +125,7 @@ function registerTools(server, { apiKey, scopes, baseUrl }) {
           return writeStockLevel(tx, p, next, `Insufficient stock (have ${p.stock})`);
         });
         notifyStockChange([{ sku: updated.sku, stock: updated.stock }]);
-        return text(product(updated));
+        return text(productData(updated, { baseUrl }));
       })
     );
   }
@@ -135,39 +174,59 @@ function registerTools(server, { apiKey, scopes, baseUrl }) {
     server.registerTool(
       'create_order',
       {
-        title: 'Create click-and-collect order',
-        description: 'Reserve stock for an online order without billing it. The shop bills it at hand-over (or use create_bill for an immediate sale). externalRef makes it idempotent. Returns a pickup code for the customer.',
+        title: 'Create online order',
+        description: 'Reserve stock for an online order (pickup or delivery) without billing it. externalId makes it idempotent. holdMinutes cancels an unpaid order. Returns a pickup code.',
         inputSchema: {
           externalId: z.string().min(1).max(120),
           customerName: z.string().max(160).optional(),
           customerPhone: z.string().max(30).optional(),
+          customerEmail: z.string().max(200).optional(),
           fulfilment: z.enum(['PICKUP', 'DELIVERY']).default('PICKUP'),
+          shippingAddress: storefront.addressSchema.optional().describe('Required for DELIVERY'),
+          note: z.string().max(300).optional(),
           paid: z.boolean().default(false),
+          paymentRef: z.string().max(120).optional(),
+          holdMinutes: z.number().int().min(1).max(10080).optional(),
           items: z.array(z.object({ sku: z.string().min(1), quantity: z.number().positive() })).min(1).max(200),
         },
       },
-      wrap(async (a) => {
-        const products = await prisma.product.findMany({ where: { sku: { in: a.items.map((i) => i.sku) } } });
-        const items = a.items.map((i) => {
-          const p = products.find((x) => x.sku === i.sku);
-          if (!p) throw httpError(`No product with SKU ${i.sku}`, 404);
-          return { productId: p.id, quantity: i.quantity };
-        });
-        const { order, deduplicated } = await orders.createOrder({
-          channel: 'API', externalId: a.externalId, fulfilment: a.fulfilment, paid: a.paid, items,
-          customer: { name: a.customerName, phone: a.customerPhone }, apiKeyId: apiKey.id,
-        });
+      wrap(async ({ customerName, customerPhone, customerEmail, ...a }) => {
+        const { order, deduplicated } = await storefront.placeOrder({ ...a, customer: { name: customerName, phone: customerPhone, email: customerEmail } }, apiKey.id);
         return text({ deduplicated, order: orders.publicOrder(order) });
       })
+    );
+
+    const ownOrder = async (externalId) => {
+      const o = await prisma.order.findFirst({ where: { apiKeyId: apiKey.id, externalId }, include: { items: true } });
+      if (!o) throw httpError('Order not found', 404);
+      return o;
+    };
+
+    server.registerTool(
+      'list_orders',
+      { title: 'List orders', description: 'Orders created through this key, newest change first.', inputSchema: { status: z.enum(['NEW', 'PACKING', 'READY', 'COLLECTED', 'CANCELLED']).optional(), limit: z.number().int().min(1).max(100).default(20) } },
+      wrap(async ({ status, limit }) => {
+        const rows = await prisma.order.findMany({ where: { apiKeyId: apiKey.id, ...(status ? { status } : {}) }, include: { items: true }, orderBy: { updatedAt: 'desc' }, take: limit });
+        return text(rows.map(orders.publicOrder));
+      })
+    );
+
+    server.registerTool(
+      'mark_order_paid',
+      { title: 'Mark order paid', description: 'Record that the website received payment for an order. Only call after the payment is really confirmed.', inputSchema: { externalId: z.string().min(1).max(120), paymentRef: z.string().min(1).max(120) } },
+      wrap(async ({ externalId, paymentRef }) => text(orders.publicOrder(await orders.markPaid((await ownOrder(externalId)).id, paymentRef))))
+    );
+
+    server.registerTool(
+      'cancel_order',
+      { title: 'Cancel order', description: 'Cancel an open order and free its stock.', inputSchema: { externalId: z.string().min(1).max(120) } },
+      wrap(async ({ externalId }) => text(orders.publicOrder(await orders.setStatus((await ownOrder(externalId)).id, 'CANCELLED'))))
     );
 
     server.registerTool(
       'get_order',
       { title: 'Get order', description: 'Status of an order created through this key (by your externalId).', inputSchema: { externalId: z.string().min(1).max(120) } },
-      wrap(async ({ externalId }) => {
-        const o = await prisma.order.findFirst({ where: { apiKeyId: apiKey.id, externalId }, include: { items: true } });
-        return o ? text(orders.publicOrder(o)) : fail('Order not found');
-      })
+      wrap(async ({ externalId }) => text(orders.publicOrder(await ownOrder(externalId))))
     );
   }
 

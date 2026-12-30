@@ -2,7 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
 const { requireAuth, requirePerm } = require('../middleware/auth');
-const { notifyStockChange } = require('../lib/webhooks');
+const { notifyStockChange, notifyProduct } = require('../lib/webhooks');
 const { saveProductImage, fetchRemoteProductImage, readProductImage, NAME_RE: IMAGE_NAME_RE } = require('../lib/productImages');
 const { lookupProducts } = require('../lib/productLookup');
 const { importProducts, sampleCsv, COLUMNS } = require('../lib/bulkImport');
@@ -31,6 +31,7 @@ const fields = {
     .transform((v) => (v ? v : null)),
   name: z.string().trim().min(1).max(200),
   category: z.string().trim().max(80).optional().or(z.literal('')),
+  description: z.string().trim().max(5000).optional().or(z.literal('')),
   hsn: z.string().trim().max(20).optional().or(z.literal('')),
   unit: z.string().trim().max(10).optional().or(z.literal('')),
   purchasePrice: z.number().min(0),
@@ -226,6 +227,7 @@ router.post('/', requirePerm('inventory'), async (req, res) => {
     return res.status(err.status || 400).json({ error: err.message });
   }
   const product = await prisma.product.create({ data });
+  notifyProduct('product.created', product);
   res.status(201).json(product);
 });
 
@@ -243,8 +245,12 @@ router.put('/:id', requirePerm('inventory'), async (req, res) => {
   } catch (err) {
     return res.status(err.status || 400).json({ error: err.message });
   }
+  const before = await prisma.product.findUnique({ where: { id }, select: { sku: true } });
   try {
     const product = await prisma.product.update({ where: { id }, data });
+    // A removed or renamed SKU is a product that disappeared for the storefront.
+    if (before?.sku && before.sku !== product.sku) notifyProduct('product.deleted', { sku: before.sku });
+    notifyProduct(before?.sku === product.sku ? 'product.updated' : 'product.created', product);
     if ('stock' in data && product.sku) {
       notifyStockChange([{ sku: product.sku, stock: product.stock }]);
     }
@@ -261,7 +267,8 @@ router.delete('/:id', requirePerm('inventory'), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid product id' });
   try {
-    await prisma.product.delete({ where: { id } });
+    const gone = await prisma.product.delete({ where: { id } });
+    notifyProduct('product.deleted', gone);
     res.status(204).end();
   } catch (err) {
     if (err.code === 'P2003') {

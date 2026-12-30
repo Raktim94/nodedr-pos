@@ -17,67 +17,82 @@ the POS is public). Every call needs `Authorization: Bearer nk_live_…`.
 
 ## 1. One-time setup (in the POS)
 
-1. Give each product you sell online a **SKU** (Inventory → edit product). Only
-   products with a SKU are visible to the API — that is how your site's product
-   ids match the POS.
-2. **Settings → Integrations → New API key.** Tick the scopes you need:
-   `products:read` (catalogue + stock) and `orders:write` (orders). Copy the key
-   — it is shown once.
-3. Optional, for push updates: set the key's **webhook URL** (`https://…`) to an
-   endpoint on your website and keep the **webhook secret** it shows.
+1. **Settings → Integrations → New API key.** A website normally needs
+   `products:read` and `orders:write`; add `products:write` if it (or an AI
+   agent) should fill in the catalogue. The key is shown once.
+2. Give each product you sell online a **SKU**, a photo and a description
+   (Inventory → edit product, or `PUT /products/:sku`). Only products with a SKU
+   are visible to the API.
+3. **Settings → Online stores → Delivery:** delivery charge, free-delivery
+   threshold and minimum order.
+4. Optional: set the key's **webhook URL** (`https://…`) and keep the **webhook
+   secret** it shows.
+5. A website on the internet must reach the POS over HTTPS. Set
+   `PUBLIC_BASE_URL` to that address so image and receipt links use it.
 
-## 2. Read your catalogue and stock
+Keep the key on your server. Never put it in browser or app code.
+
+## 2. Show the catalogue
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://192.168.1.40:1994/api/external/products?limit=200"
+KEY=nk_live_…; BASE=https://pos.example.com/api/external
+curl -H "Authorization: Bearer $KEY" $BASE/store        # name, currency, delivery
+curl -H "Authorization: Bearer $KEY" $BASE/categories
+curl -H "Authorization: Bearer $KEY" "$BASE/products?limit=200"
 ```
 
-Each row has `sku`, `name`, `sellingPrice`, `taxRate`, `stock` and `available`. **Show `available`**
-to shoppers: it is stock minus what open online orders have already reserved.
-Poll with `updatedSince=<ISO date>` to fetch only what changed.
+Show `price` (it includes the product's own discount; `sellingPrice` is the list
+price), `imageUrl` and `available` (stock minus open orders). Poll with
+`updatedSince=<ISO date>` or listen for `product.*` and `stock.updated` webhooks.
 
-## 3. Send an order
+## 3. Price the cart
 
 ```bash
-curl -X POST http://192.168.1.40:1994/api/external/orders \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+curl -X POST $BASE/quote -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"fulfilment":"DELIVERY","items":[{"sku":"COLA-1","quantity":2}]}'
+```
+
+Charge the shopper `total`: it has discounts, tax and the delivery charge. If
+`canOrder` is `false`, show `problems`.
+
+## 4. Place the order, then take payment
+
+```bash
+curl -X POST $BASE/orders -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{
     "externalId": "web-1001",
-    "fulfilment": "PICKUP",
-    "customer": { "name": "Meena", "phone": "9876500000", "email": "meena@example.com" },
+    "fulfilment": "DELIVERY",
+    "customer": { "name": "Meena", "phone": "9876500000" },
+    "shippingAddress": { "line1": "12 Station Road", "city": "Siliguri", "postalCode": "734001" },
     "items": [ { "sku": "COLA-1", "quantity": 2 } ],
-    "paid": true,
-    "note": "Please pack cold"
+    "holdMinutes": 30
   }'
 ```
 
-* `fulfilment` is `PICKUP` (default) or `DELIVERY`.
-* `paid` — `true` if you already charged the customer online (no POS bill is made at hand-over), `false` if they pay at the shop (the POS bills them at hand-over). The shop can override this at the counter.
-* `externalId` is **your** order number. Sending the same one again is safe: you
-  get the original order back with `"deduplicated": true` (retry on timeouts).
-* Success `201` returns `{ order: { id, pickupCode, status: "NEW", total, items, … } }`.
-  Show the `pickupCode` (6 characters) to the customer — the shop looks the
-  order up with it. `total` is calculated from the POS prices.
-* Errors: `404` unknown SKU, `409` not enough available stock, `400` bad input,
-  `401/403` bad key or missing scope. Nothing is reserved on an error.
+* `externalId` is **your** order number; sending it again returns the first order.
+* `holdMinutes` cancels the order and frees the stock if no payment arrives and
+  the shop has not started packing. Leave it out for cash on delivery or pay at
+  pickup.
+* Errors: `404` unknown SKU, `409` not enough stock, `400` bad input or below
+  the minimum order. Nothing is reserved on an error.
 
-## 4. Follow the order (webhook or polling)
+Then run your payment gateway (Razorpay, Stripe, PayPal…). ShopRetto does not
+charge cards. **Verify the payment on your server**, then:
 
-The shop moves the order on the **Online orders** board:
-`NEW → PACKING → READY → COLLECTED`, or `CANCELLED`. Each change is sent to your
-webhook URL as a signed POST:
-
-```json
-{ "event": "order.updated", "timestamp": "2026-10-07T09:30:00.000Z",
-  "data": { "id": 41, "externalId": "web-1001", "status": "READY", "previousStatus": "PACKING",
-            "pickupCode": "K7M2QX", "total": 540, "paid": true, "items": [ … ] } }
+```bash
+curl -X POST $BASE/orders/web-1001/payment -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" -d '{"paymentRef":"pay_abc123"}'
 ```
 
-Verify the signature — HMAC-SHA256 of the **raw** body with your webhook secret,
-sent as `X-Nodedr-Signature: sha256=<hex>`:
+A `409` here means the order was already cancelled: refund the shopper.
+
+## 5. Follow the order
+
+The shop moves it on the **Online orders** board (`NEW → PACKING → READY →
+COLLECTED`, or `CANCELLED`) and each change reaches your webhook:
 
 ```js
-// Node / Express — use express.raw() so you keep the exact bytes
+// Node / Express: use express.raw() so you keep the exact bytes
 const crypto = require('crypto');
 function verify(rawBody, header, secret) {
   const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
@@ -86,24 +101,15 @@ function verify(rawBody, header, secret) {
 }
 ```
 
-Respond `2xx` quickly. Failed deliveries are retried 4 times (2 s, 6 s, 18 s
-apart). If your site was down for longer, catch up with:
+Reply `2xx` quickly. Retries and event names are in [API.md](API.md). You can also
+poll `GET /orders?updatedSince=…`, or cancel with `POST /orders/:ref/cancel`.
 
-```bash
-curl -H "Authorization: Bearer $KEY" \
-  "http://192.168.1.40:1994/api/external/orders?updatedSince=2026-10-07T00:00:00Z"
-```
+## 6. What happens at the shop
 
-Other calls: `GET /orders/:ref` (your `externalId` or the POS id) and
-`POST /orders/:ref/cancel` (only while the order is not yet collected).
-
-## 5. What happens at the shop
-
-When the customer arrives with the pickup code, staff press **Hand over**. That
-takes the items out of stock, marks the order `COLLECTED` and fires
-`order.updated` to your site. For a `paid: true` order nothing is billed by the
-POS. For a pay-at-pickup order the shop takes cash/UPI/card and the POS issues
-the bill — mark your own order paid when you receive `COLLECTED`.
+Staff see the items, address, phone and note, pack, and press **Hand over**.
+Stock goes down then. A `paid` order is not billed again by the POS. An unpaid
+one is billed at hand-over; the bill covers the goods, and the POS tells staff to
+collect the delivery charge separately.
 
 ## Python example
 

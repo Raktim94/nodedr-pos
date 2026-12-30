@@ -14,10 +14,13 @@ import { usePasswordConfirm } from "@/components/PasswordConfirm";
 import { useTranslation } from "@/components/I18nProvider";
 import { api, describeApiError } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
+import { useShopSettings, useUpdateSettings } from "@/hooks/useShopSettings";
+import type { ShopSettings } from "@/lib/types";
 
 export function OnlineTab() {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
+      <DeliveryCard />
       <StoresCard />
       <CustomWebsiteCard />
       <AnnouncementsCard />
@@ -27,12 +30,50 @@ export function OnlineTab() {
 
 interface Store { id: number; platform: "woocommerce" | "shopify" | "generic"; name: string; active: boolean; lastEventAt: string | null; webhookUrl: string; outboundConfigured: boolean; baseUrl: string; shopDomain: string; locationId: string }
 
+function DeliveryCard() {
+  const { data: shop } = useShopSettings();
+  // Remount when the saved values arrive so the fields start from them.
+  return shop ? <DeliveryForm key={shop.id} shop={shop} /> : null;
+}
+
+function DeliveryForm({ shop }: { shop: ShopSettings }) {
+  const { t } = useTranslation();
+  const { show } = useToast();
+  const { withPasswordConfirm } = usePasswordConfirm();
+  const update = useUpdateSettings();
+  const [f, setF] = useState({ deliveryFee: String(shop.deliveryFee), freeDeliveryAbove: String(shop.freeDeliveryAbove), minOrderValue: String(shop.minOrderValue) });
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const body = { deliveryFee: Number(f.deliveryFee) || 0, freeDeliveryAbove: Number(f.freeDeliveryAbove) || 0, minOrderValue: Number(f.minOrderValue) || 0 };
+      const saved = await withPasswordConfirm(t("settings.online.confirmDelivery"), (confirmPassword) => update.mutateAsync({ ...body, confirmPassword }));
+      if (saved) show(t("settings.online.deliverySaved"), "success");
+    } catch (err) {
+      show(describeApiError(err, t("settings.online.saveFailed")), "error");
+    }
+  }
+  const field = (key: keyof typeof f, label: string) => <Field label={label} type="number" min={0} step="any" value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} />;
+  return (
+    <Card className="flex flex-col gap-3 p-6">
+      <h2 className="text-base font-semibold">{t("settings.online.deliveryTitle")}</h2>
+      <form className="flex flex-col gap-3" onSubmit={save}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {field("deliveryFee", t("settings.online.deliveryFee"))}
+          {field("freeDeliveryAbove", t("settings.online.freeAbove"))}
+          {field("minOrderValue", t("settings.online.minOrder"))}
+        </div>
+        <div><Button type="submit" disabled={update.isPending}>{t("settings.online.save")}</Button></div>
+      </form>
+    </Card>
+  );
+}
+
 function CustomWebsiteCard() {
   const { t } = useTranslation();
   const base = typeof window === "undefined" ? "" : `${window.location.origin}/api/external`;
   const example = `curl -X POST ${base}/orders \\
   -H "Authorization: Bearer nk_live_…" -H "Content-Type: application/json" \\
-  -d '{"externalId":"web-1001","customer":{"name":"Meena","phone":"98765…"},"items":[{"sku":"COLA-1","quantity":2}],"paid":true}'`;
+  -d '{"externalId":"web-1001","customer":{"name":"Meena","phone":"98765…"},"items":[{"sku":"COLA-1","quantity":2}],"paid":false,"holdMinutes":30}'`;
   return (
     <Card className="flex flex-col gap-3 p-6">
       <div>

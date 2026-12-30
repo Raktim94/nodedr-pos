@@ -39,6 +39,9 @@ export interface CountryPack {
 
 export interface ShopSettings {
   id: number;
+  deliveryFee: number;
+  freeDeliveryAbove: number;
+  minOrderValue: number;
   shopName: string;
   legalName: string | null;
   address1: string;
@@ -96,6 +99,7 @@ export interface Product {
   sku: string | null;
   name: string;
   category: string | null;
+  description?: string | null;
   hsn: string | null;
   unit: string | null;
   purchasePrice: number;
@@ -250,7 +254,11 @@ export interface Order {
   pickupCode: string;
   customerName: string;
   customerPhone: string | null;
+  customerEmail: string | null;
   total: number;
+  deliveryFee: number;
+  note: string | null;
+  shippingAddress: { line1: string; line2?: string; city?: string; state?: string; postalCode?: string; country?: string } | null;
   paid: boolean;
   invoiceId: number | null;
   createdAt: string;
@@ -301,6 +309,7 @@ export interface ProductLookupResult {
   name: string;
   brand: string | null;
   category: string | null;
+  description?: string | null;
   quantity: string | null;
   imageUrl: string | null;
   source: string;

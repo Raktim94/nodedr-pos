@@ -13,8 +13,7 @@
 // (payment method, GST invoice, receipt). The cashier can override either way.
 const crypto = require('crypto');
 const prisma = require('./prisma');
-const { effectivePrice } = require('./pricing');
-const { roundMoney } = require('./money');
+const { priceOrder } = require('./orderPricing');
 const { r3 } = require('./qty');
 const { performCheckout, checkoutSchema } = require('./checkout');
 const { notifyEvent, notifyStockChange } = require('./webhooks');
@@ -22,6 +21,7 @@ const { notifyEvent, notifyStockChange } = require('./webhooks');
 const { getSettings } = require('./settings');
 const { lacksStock, quantityByProduct } = require('./stock');
 const { httpError } = require('./http');
+const { parseJson } = require('./tax');
 
 
 const { ORDER_STATUS, OPEN_ORDER_STATUSES, ORDER_TRANSITIONS } = require('./statuses');
@@ -42,7 +42,7 @@ async function reservedByProduct(tx, productIds) {
 
 /** items: [{ productId, quantity }] — prices always come from the catalog. */
 async function createOrder(input) {
-  const { channel, externalId = null, fulfilment = 'PICKUP', customer = {}, items, note = null, paid = false, paymentRef = null, apiKeyId = null, integrationId = null } = input;
+  const { channel, externalId = null, fulfilment = 'PICKUP', customer = {}, items, note = null, paid = false, paymentRef = null, apiKeyId = null, integrationId = null, shippingAddress = null, holdMinutes = null } = input;
   if (!items?.length) throw httpError('Order has no items');
   // externalId is only unique within its sender (API key / connected store), so
   // one key can neither read nor squat another key's order ids.
@@ -59,7 +59,7 @@ async function createOrder(input) {
     const reserved = await reservedByProduct(tx, [...map.keys()]);
 
     const wanted = quantityByProduct(items);
-    const lines = [];
+    const priced = [];
     for (const it of items) {
       const p = map.get(it.productId);
       if (!p) throw httpError(`Product ${it.productId} not found`, 404);
@@ -67,14 +67,20 @@ async function createOrder(input) {
       if (lacksStock(settings, available, wanted.get(p.id))) {
         throw httpError(`Not enough stock for "${p.name}" (available ${available})`, 409);
       }
-      lines.push({ productId: p.id, name: p.name, quantity: it.quantity, price: effectivePrice(p) });
+      priced.push({ product: p, quantity: it.quantity });
     }
-    const total = roundMoney(lines.reduce((s, l) => s + l.price * l.quantity, 0));
+    // Delivery charge and minimum order are the shop's rules for its own API
+    // storefronts; WooCommerce/Shopify apply theirs before the order arrives.
+    const sums = priceOrder(priced, { settings, fulfilment, storeRules: channel === 'API' });
+    if (sums.belowMinimum) throw httpError(`The minimum order is ${sums.minOrderValue}`, 400);
     const order = await tx.order.create({
       data: {
-        channel, externalId, dedupScope, fulfilment, pickupCode: pickupCode(), note, paid, paymentRef, apiKeyId, integrationId, total,
+        channel, externalId, dedupScope, fulfilment, pickupCode: pickupCode(), note, paid, paymentRef, apiKeyId, integrationId,
+        total: sums.total, taxAmount: sums.taxAmount, deliveryFee: sums.deliveryFee,
+        shippingAddress: shippingAddress ? JSON.stringify(shippingAddress) : null,
+        holdExpiresAt: holdMinutes && !paid ? new Date(Date.now() + holdMinutes * 60_000) : null,
         customerName: customer.name || 'Online Customer', customerPhone: customer.phone || null, customerEmail: customer.email || null,
-        items: { create: lines },
+        items: { create: sums.items.map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity, price: i.price })) },
       },
       include: { items: true },
     });
@@ -83,6 +89,36 @@ async function createOrder(input) {
     if (!out.deduplicated) emitOrderEvent('order.created', out.order, null);
     return out;
   });
+}
+
+// The website's payment gateway confirmed the money for an order placed unpaid.
+async function markPaid(id, paymentRef) {
+  const claimed = await prisma.order.updateMany({ where: { id, paid: false, status: { in: OPEN_ORDER_STATUSES } }, data: { paid: true, paymentRef, holdExpiresAt: null } });
+  const o = await prisma.order.findUnique({ where: { id }, include: { items: true } });
+  if (!o) throw httpError('Order not found', 404);
+  if (claimed.count === 1) emitOrderEvent('order.updated', o, o.status);
+  // A repeated confirmation of the same payment is fine.
+  else if (!(o.paid && o.paymentRef === paymentRef)) {
+    throw httpError(o.paid ? 'Order is already paid with a different reference' : `Order is ${o.status} and can no longer be marked paid; refund the customer if they were charged`, 409);
+  }
+  return o;
+}
+
+// Releases stock held by orders whose payment never arrived. Only untouched
+// orders: once the shop starts packing, a person decides.
+async function expireUnpaidOrders(now = new Date()) {
+  const where = { status: ORDER_STATUS.NEW, paid: false, holdExpiresAt: { lt: now } };
+  for (const { id } of await prisma.order.findMany({ where, select: { id: true } })) {
+    const claimed = await prisma.order.updateMany({ where: { id, ...where }, data: { status: ORDER_STATUS.CANCELLED } });
+    if (claimed.count !== 1) continue;
+    emitOrderEvent('order.updated', await prisma.order.findUnique({ where: { id }, include: { items: true } }), ORDER_STATUS.NEW);
+  }
+}
+
+function startOrderExpiry() {
+  const run = () => expireUnpaidOrders().catch((e) => console.error('order expiry failed:', e.message));
+  setInterval(run, 30_000).unref();
+  run();
 }
 
 // One place every status change goes through: tell the API-key owner (signed
@@ -99,7 +135,9 @@ function emitOrderEvent(event, order, previousStatus) {
 function publicOrder(o) {
   return {
     id: o.id, channel: o.channel, externalId: o.externalId, status: o.status, fulfilment: o.fulfilment,
-    pickupCode: o.pickupCode, customerName: o.customerName, customerPhone: o.customerPhone, total: o.total, paid: o.paid,
+    pickupCode: o.pickupCode, customerName: o.customerName, customerPhone: o.customerPhone, customerEmail: o.customerEmail,
+    total: o.total, taxAmount: o.taxAmount, deliveryFee: o.deliveryFee, paid: o.paid, paymentRef: o.paymentRef, note: o.note,
+    shippingAddress: parseJson(o.shippingAddress, null), holdExpiresAt: o.holdExpiresAt,
     invoiceId: o.invoiceId, createdAt: o.createdAt, updatedAt: o.updatedAt,
     items: (o.items || []).map((i) => ({ productId: i.productId, name: i.name, quantity: i.quantity, price: i.price })),
   };
@@ -187,4 +225,4 @@ async function handOverWithoutBill(o) {
   return { order: updated };
 }
 
-module.exports = { createOrder, setStatus, collect, publicOrder, reservedByProduct, OPEN_ORDER_STATUSES };
+module.exports = { createOrder, markPaid, expireUnpaidOrders, startOrderExpiry, setStatus, collect, publicOrder, reservedByProduct, OPEN_ORDER_STATUSES };

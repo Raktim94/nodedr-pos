@@ -155,7 +155,7 @@ test('MCP: initialize, list tools by scope, call create_bill', async () => {
   assert.equal(init.result.serverInfo.name, 'nodedr-pos');
   const tools = await rpc(2, 'tools/list', {});
   const names = tools.result.tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ['check_warranty', 'create_bill', 'get_bill', 'get_stock', 'search_products']); // key has no orders:write
+  assert.deepEqual(names, ['check_warranty', 'create_bill', 'get_bill', 'get_stock', 'get_store', 'list_categories', 'quote_cart', 'search_products']); // key has no orders:write
   const call = await rpc(3, 'tools/call', { name: 'check_warranty', arguments: { serial: 'SN-ABCD-0001' } });
   assert.match(call.result.content[0].text, /ACTIVE/);
   const noAuth = await fetch(`${srv.base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: '{}' });

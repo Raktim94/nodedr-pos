@@ -16,6 +16,7 @@ import type { ApiKey, ApiKeyWithSecrets } from "@/lib/types";
 
 const SCOPE_INFO: { key: string; label: TranslationKey; hint: TranslationKey }[] = [
   { key: "products:read", label: "settings.integrations.scopeProductsRead", hint: "settings.integrations.scopeProductsReadHint" },
+  { key: "products:write", label: "settings.integrations.scopeProductsWrite", hint: "settings.integrations.scopeProductsWriteHint" },
   { key: "stock:write", label: "settings.integrations.scopeStockWrite", hint: "settings.integrations.scopeStockWriteHint" },
   { key: "bills:write", label: "settings.integrations.scopeBillsWrite", hint: "settings.integrations.scopeBillsWriteHint" },
   { key: "bills:read", label: "settings.integrations.scopeBillsRead", hint: "settings.integrations.scopeBillsReadHint" },

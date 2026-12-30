@@ -27,7 +27,7 @@ function generateWebhookSecret() {
 }
 
 // Capabilities a key can be granted — least privilege by default.
-const SCOPES = ['products:read', 'stock:write', 'bills:write', 'bills:read', 'warranty:read', 'orders:write'];
+const SCOPES = ['products:read', 'stock:write', 'bills:write', 'bills:read', 'warranty:read', 'orders:write', 'products:write'];
 
 function parseScopes(csv) {
   return String(csv || '').split(',').map((s) => s.trim()).filter((s) => SCOPES.includes(s));

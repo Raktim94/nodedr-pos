@@ -30,6 +30,8 @@ const reportRoutes = require('./routes/reports');
 const integrationRoutes = require('./routes/integrations');
 const hubRoutes = require('./routes/hub');
 const { startSync } = require('./lib/sync');
+const { startWebhookWorker } = require('./lib/webhooks');
+const { startOrderExpiry } = require('./lib/orders');
 const orderRoutes = require('./routes/orders');
 const displayRoutes = require('./routes/display');
 const announcementRoutes = require('./routes/announcements');
@@ -80,7 +82,8 @@ app.use(
     limit: 300,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) => req.path.startsWith('/api/webhooks/'),
+    // /api/external has its own, higher limit (routes/external.js).
+    skip: (req) => req.path.startsWith('/api/webhooks/') || req.path.startsWith('/api/external/'),
   })
 );
 
@@ -191,5 +194,7 @@ app.listen(...listenArgs, () => {
   startScheduler();
   startSubmitter();
   startSync();
+  startWebhookWorker();
+  startOrderExpiry();
   ensureFirewallRules();
 });

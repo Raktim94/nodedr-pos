@@ -147,6 +147,7 @@ export default function OrdersPage() {
                       <p className="tabular text-sm font-semibold">{formatMoney(o.total, sym)}</p>
                     </div>
                     <p className="mt-1.5 line-clamp-2 text-xs text-foreground-muted">{o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}</p>
+                    <DeliveryDetails order={o} sym={sym} />
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge tone="brand">
                         {o.fulfilment === "DELIVERY" ? <Truck className="h-3 w-3" aria-hidden="true" /> : <Store className="h-3 w-3" aria-hidden="true" />}
@@ -182,6 +183,20 @@ export default function OrdersPage() {
   );
 }
 
+function DeliveryDetails({ order: o, sym }: { order: Order; sym: string }) {
+  const { t } = useTranslation();
+  const a = o.shippingAddress;
+  if (!a && !o.note && !o.deliveryFee) return null;
+  return (
+    <div className="mt-1.5 space-y-0.5 text-xs text-foreground-muted">
+      {a && <p className="break-words text-foreground">{[a.line1, a.line2, a.city, a.state, a.postalCode, a.country].filter(Boolean).join(", ")}</p>}
+      {a && o.customerPhone && <p className="tabular">{o.customerPhone}</p>}
+      {o.deliveryFee > 0 && <p>{t("orders.deliveryFee", { amount: formatMoney(o.deliveryFee, sym) })}</p>}
+      {o.note && <p className="break-words">{o.note}</p>}
+    </div>
+  );
+}
+
 function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: string; onClose: () => void; onDone: () => void }) {
   const { show } = useToast();
   const { t } = useTranslation();
@@ -190,7 +205,7 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
   const [bill, setBill] = useState(!order.paid);
   const methods = usePaymentMethods();
   const [method, setMethod] = useState(order.paid ? "UPI" : "CASH");
-  const [received, setReceived] = useState(String(order.total));
+  const [received, setReceived] = useState(String(Math.round((order.total - order.deliveryFee) * 1000) / 1000));
   const [serials, setSerials] = useState<Record<number, string>>({});
   const { data: products } = useQuery({ queryKey: ["products", ""], queryFn: () => api.get<{ id: number; trackSerial: boolean }[]>("/products") });
   const { data: shop } = useShopSettings();
@@ -229,6 +244,10 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
             <span className="block text-xs text-foreground-muted">{bill ? t("orders.billMade") : t("orders.noBillMade")}</span>
           </span>
         </label>
+        <DeliveryDetails order={order} sym={sym} />
+        {bill && order.deliveryFee > 0 && !order.paid && (
+          <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{t("orders.deliveryNotBilled", { amount: formatMoney(order.deliveryFee, sym) })}</p>
+        )}
         {bill && order.items.filter((i) => tracked.has(i.productId)).map((i) => (
           <label key={i.productId} className="flex flex-col gap-1 text-sm font-medium">
             {t("orders.imeiFor", { name: i.name, count: i.quantity })}
@@ -250,7 +269,7 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
           </>
         )}
         <Button onClick={() => run.mutate()} disabled={run.isPending}>
-          {run.isPending ? t("orders.saving") : bill ? t("orders.billAndHandOver", { amount: formatMoney(order.total, sym) }) : t("orders.handOverStock")}
+          {run.isPending ? t("orders.saving") : bill ? t("orders.billAndHandOver", { amount: formatMoney(order.total - order.deliveryFee, sym) }) : t("orders.handOverStock")}
         </Button>
       </div>
     </Modal>
