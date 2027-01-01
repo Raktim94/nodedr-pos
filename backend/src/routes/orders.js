@@ -26,7 +26,12 @@ const idOf = (req) => {
 };
 
 // GET /api/orders?status=NEW,PACKING,READY (default: all open) — the board.
+// ?attention=1 lists every flagged order, whatever its status.
 router.get('/', wrap(async (req, res) => {
+  if (req.query.attention) {
+    const flagged = await prisma.order.findMany({ where: { attention: { not: null } }, include: { items: true }, orderBy: { updatedAt: 'desc' }, take: 200 });
+    return res.json(flagged.map(orders.publicOrder));
+  }
   const wanted = String(req.query.status || 'NEW,PACKING,READY').split(',').filter((s) => ORDER_STATUSES.includes(s));
   const list = await prisma.order.findMany({
     where: { status: { in: wanted } },
@@ -39,7 +44,7 @@ router.get('/', wrap(async (req, res) => {
 
 // GET /api/orders/by-code/:code — pickup-code scan / lookup.
 router.get('/by-code/:code', wrap(async (req, res) => {
-  const o = await prisma.order.findFirst({ where: { pickupCode: String(req.params.code).toUpperCase(), status: { in: orders.OPEN } }, include: { items: true } });
+  const o = await prisma.order.findFirst({ where: { pickupCode: String(req.params.code).toUpperCase(), status: { in: orders.OPEN_ORDER_STATUSES } }, include: { items: true } });
   if (!o) return res.status(404).json({ error: 'No open order with that pickup code' });
   res.json(orders.publicOrder(o));
 }));
@@ -47,6 +52,16 @@ router.get('/by-code/:code', wrap(async (req, res) => {
 router.patch('/:id/status', wrap(async (req, res) => {
   const { status } = z.object({ status: z.enum(['PACKING', 'READY', 'CANCELLED']) }).parse(req.body);
   res.json(orders.publicOrder(await orders.setStatus(idOf(req), status)));
+}));
+
+// POST /api/orders/:id/resolve — clear what an imported order was flagged for.
+router.post('/:id/resolve', wrap(async (req, res) => {
+  const p = z.object({
+    action: z.enum(['rematch', 'dismiss', 'refunded', 'acknowledge']),
+    code: z.string().max(40).optional(),
+    reference: z.string().trim().max(120).optional(),
+  }).parse(req.body ?? {});
+  res.json(orders.publicOrder(await orders.resolveOrder(idOf(req), { ...p, user: req.user })));
 }));
 
 // POST /api/orders/:id/collect — hand over. Billing follows who took the money:

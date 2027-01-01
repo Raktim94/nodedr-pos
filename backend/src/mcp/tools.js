@@ -122,7 +122,7 @@ function registerTools(server, { apiKey, scopes, baseUrl }) {
           const p = await tx.product.findUnique({ where: { sku } });
           if (!p) throw httpError('No product linked to that SKU', 404);
           const next = set !== undefined ? set : p.stock + delta;
-          return writeStockLevel(tx, p, next, `Insufficient stock (have ${p.stock})`);
+          return writeStockLevel(tx, p, next, `Insufficient stock (have ${p.stock})`, { keepReserved: delta < 0 });
         });
         notifyStockChange([{ sku: updated.sku, stock: updated.stock }]);
         return text(productData(updated, { baseUrl }));

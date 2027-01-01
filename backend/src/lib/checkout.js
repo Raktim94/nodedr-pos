@@ -13,9 +13,10 @@ const verifactu = require('./verifactu/service');
 const { verifactuActive } = require('./region');
 
 const { getSettings } = require('./settings');
-const { lacksStock, quantityByProduct } = require('./stock');
+const { lacksStock, reservedByProduct, availableOf, quantityByProduct } = require('./stock');
 const { netOfSale, allocateTender } = require('./settlement');
 const { httpError } = require('./http');
+const { ORDER_STATUS, OPEN_ORDER_STATUSES } = require('./statuses');
 const { maxLineRefund, unpaidOnBill, reversePoints } = require('./refunds');
 const methodCode = z.string().regex(/^[A-Z0-9_]{2,20}$/);
 const checkoutSchema = z
@@ -200,20 +201,26 @@ async function collectReturns(tx, returns) {
 }
 
 // Loads the products being sold and refuses a line the shop can't cover.
-async function loadSaleLines(tx, settings, items) {
+// Units held for online orders are not for sale. `linePrices` (aligned with
+// items) bills an online order at what the customer was quoted.
+async function loadSaleLines(tx, settings, items, linePrices) {
   const productIds = items.map((i) => i.productId);
   const products = await tx.product.findMany({ where: { id: { in: productIds } } });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
+  const reserved = await reservedByProduct(tx, productIds);
   const wanted = quantityByProduct(items);
   const lines = [];
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     const product = productMap.get(item.productId);
     if (!product) throw httpError(`Product ${item.productId} not found`, 404);
-    if (lacksStock(settings, product.stock, wanted.get(product.id))) {
-      throw httpError(`Insufficient stock for "${product.name}" (have ${product.stock}, need ${wanted.get(product.id)})`, 409);
+    const available = availableOf(product, reserved);
+    if (lacksStock(settings, available, wanted.get(product.id))) {
+      const held = reserved.get(product.id);
+      throw httpError(`Insufficient stock for "${product.name}" (have ${product.stock}${held ? `, ${held} held for online orders` : ''}, need ${wanted.get(product.id)})`, 409);
     }
-    lines.push({ product, quantity: item.quantity });
+    const quoted = linePrices?.[index];
+    lines.push({ product: quoted == null ? product : { ...product, sellingPrice: quoted, discountType: null, discountValue: 0 }, quantity: item.quantity });
   }
   return lines;
 }
@@ -407,6 +414,11 @@ function splitTenders(payments, limit) {
   return { cash, other };
 }
 
+async function claimOrder(tx, id) {
+  const claimed = await tx.order.updateMany({ where: { id, status: { in: OPEN_ORDER_STATUSES } }, data: { status: ORDER_STATUS.COLLECTED } });
+  if (claimed.count !== 1) throw httpError('Order was already collected or cancelled', 409);
+}
+
 async function performCheckoutOnce(body, ctx = {}) {
   // Idempotent API bills: a retry with the same (apiKey, externalRef)
   // returns the invoice already created instead of billing twice.
@@ -441,7 +453,12 @@ async function performCheckoutOnce(body, ctx = {}) {
       const settings = await getSettings(tx);
       if (!settings) throw httpError('Shop settings not configured', 400);
 
-      const lines = await loadSaleLines(tx, settings, body.items);
+      // Billing an online order: claim it in this same transaction, so a crash,
+      // a double click or a cancellation can't leave it half done, and its own
+      // reservation stops counting against it.
+      if (ctx.orderId) await claimOrder(tx, ctx.orderId);
+
+      const lines = await loadSaleLines(tx, settings, body.items, ctx.linePrices);
 
       const serialPlan = await planSerials(tx, settings, body.items, lines);
 
@@ -631,6 +648,8 @@ async function performCheckoutOnce(body, ctx = {}) {
         await updateCustomerBalances(tx, { customer: current, computed, dueAmount, previousDuePaid, refundMode, refundValue, creditApplied });
       }
 
+      if (ctx.orderId) await ctx.onBilled(tx, created);
+
       return { created, restockProductIds: [...restock.keys()] };
     });
 
@@ -649,4 +668,4 @@ async function performCheckoutOnce(body, ctx = {}) {
   }
 }
 
-module.exports = { checkoutSchema, performCheckout };
+module.exports = { checkoutSchema, performCheckout, claimOrder };

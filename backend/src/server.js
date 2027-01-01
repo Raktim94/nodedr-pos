@@ -32,6 +32,7 @@ const hubRoutes = require('./routes/hub');
 const { startSync } = require('./lib/sync');
 const { startWebhookWorker } = require('./lib/webhooks');
 const { startOrderExpiry } = require('./lib/orders');
+const { startStoreSync } = require('./lib/outbox');
 const orderRoutes = require('./routes/orders');
 const displayRoutes = require('./routes/display');
 const announcementRoutes = require('./routes/announcements');
@@ -196,5 +197,6 @@ app.listen(...listenArgs, () => {
   startSync();
   startWebhookWorker();
   startOrderExpiry();
+  startStoreSync();
   ensureFirewallRules();
 });

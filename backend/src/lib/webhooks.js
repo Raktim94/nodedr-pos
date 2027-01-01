@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const prisma = require('./prisma');
+const { reservedByProduct } = require('./stock');
 
 // Signed webhooks to the storefronts and systems connected with an API key. Each
 // key has its own HMAC secret, so rotating one never affects another.
@@ -20,12 +21,18 @@ const targetsFor = (where = {}) => prisma.apiKey.findMany({ where: { revoked: fa
 const logFailure = (what) => (err) => console.error(`${what}: could not queue webhook:`, err.message);
 
 // Never awaited by the till: a sale must not wait on, or fail because of, a storefront.
+// `stock` is what is on the shelf; `available` is what can still be sold.
+// (WooCommerce/Shopify inventory is queued by database triggers, lib/outbox.js.)
 function notifyStockChange(changes) {
   if (!changes || changes.length === 0) return Promise.resolve();
-  // WooCommerce/Shopify inventory push (debounced, see lib/stores.js).
-  require('./stores').pushStock(changes);
   return targetsFor()
-    .then((t) => enqueue(t, 'stock.updated', { changes: changes.map((c) => ({ sku: c.sku, stock: c.stock })) }))
+    .then(async (t) => {
+      if (!t.length) return;
+      const products = await prisma.product.findMany({ where: { sku: { in: changes.map((c) => c.sku) } }, select: { id: true, sku: true } });
+      const reserved = await reservedByProduct(prisma, products.map((p) => p.id));
+      const held = new Map(products.map((p) => [p.sku, reserved.get(p.id) || 0]));
+      await enqueue(t, 'stock.updated', { changes: changes.map((c) => ({ sku: c.sku, stock: c.stock, available: Math.max(0, c.stock - (held.get(c.sku) || 0)) })) });
+    })
     .catch(logFailure('notifyStockChange'));
 }
 

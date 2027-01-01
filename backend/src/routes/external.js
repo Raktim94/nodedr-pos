@@ -158,7 +158,9 @@ router.patch('/products/:sku/stock', requireApiKey({ scope: 'stock:write' }), as
         tx,
         product,
         nextStock,
-        `Insufficient stock for "${product.name}" (have ${product.stock}, requested change ${delta ?? `set ${set}`})`
+        `Insufficient stock for "${product.name}" (have ${product.stock}, requested change ${delta ?? `set ${set}`})`,
+        // A negative delta is a sale somewhere else; `set` is a stock count.
+        { keepReserved: delta < 0 }
       );
       const result = productData(updated);
       // Stored in the same transaction as the stock change: both or neither.
@@ -265,12 +267,12 @@ router.get('/orders/:ref', requireApiKey({ scope: 'orders:write' }), async (req,
 });
 
 router.post('/orders/:ref/payment', requireApiKey({ scope: 'orders:write' }), async (req, res) => {
-  const p = z.object({ paymentRef: z.string().trim().min(1).max(120) }).safeParse(req.body);
+  const p = z.object({ paymentRef: z.string().trim().min(1).max(120), amount: z.number().positive().optional() }).safeParse(req.body);
   if (!p.success) return res.status(400).json({ error: 'Invalid input', details: p.error.flatten() });
   const o = await findOwnOrder(req);
   if (!o) return res.status(404).json({ error: 'Order not found' });
   try {
-    res.json(orders.publicOrder(await orders.markPaid(o.id, p.data.paymentRef)));
+    res.json(orders.publicOrder(await orders.markPaid(o.id, p.data.paymentRef, p.data.amount)));
   } catch (err) {
     const e = storefront.errorOf(err, 'Payment update failed');
     res.status(e.status).json(e.body);

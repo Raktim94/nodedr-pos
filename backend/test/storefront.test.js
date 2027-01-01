@@ -34,7 +34,8 @@ test.before(async () => {
     let raw = '';
     req.on('data', (d) => (raw += d));
     req.on('end', () => {
-      if (failNext) {
+      // Only the test ping: availability webhooks may arrive at any time.
+      if (failNext && JSON.parse(raw).event === 'ping') {
         failNext = false;
         res.writeHead(503).end();
         return;

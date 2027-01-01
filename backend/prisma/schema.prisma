@@ -518,12 +518,21 @@ model Order {
   dedupScope  String    @default("") // who sent it: key:<id> / store:<id> — externalId is unique per sender
   integrationId Int? // the WooCommerce/Shopify/generic store that sent it — status changes are pushed back
   invoiceId   Int?      @unique
+  // What the sending store says it charged (JSON: currency, subtotal, discount,
+  // tax, shipping, total, refunds{id:amount}). Never recalculated from the catalogue.
+  sourceTotals    String?
+  sourceUpdatedAt DateTime? // newest store change applied; older ones are ignored
+  unmatched       String? // JSON [{sku,name,quantity,price}] lines with no product here
+  attention       String? // JSON [{code,message}] that staff must look at
+  refundStatus    String? // REQUIRED | PARTIAL | REFUNDED
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   items       OrderItem[]
 
   @@unique([channel, dedupScope, externalId])
   @@index([status])
+  @@index([apiKeyId, updatedAt])
+  @@index([paymentRef])
 }
 
 model OrderItem {
@@ -534,6 +543,9 @@ model OrderItem {
   quantity  Float
   price     Float
   order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 // A connected WooCommerce / Shopify / generic store. Webhook + API secrets
@@ -705,4 +717,38 @@ model WebhookDelivery {
 
   @@index([deliveredAt, failedAt, nextAttemptAt])
   @@index([apiKeyId, id])
+}
+
+// Pending pushes to a WooCommerce/Shopify store. One row per thing to sync
+// (a SKU's stock, an order's status): the value is read when it is sent, so a
+// late retry can never overwrite newer data. Filled by lib/outbox.js.
+model SyncJob {
+  id            Int       @id @default(autoincrement())
+  integrationId Int
+  kind          String // STOCK | STATUS
+  ref           String // product id (STOCK) or order id (STATUS)
+  generation    Int       @default(0) // bumped when changed again while queued
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  failedAt      DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([integrationId, kind, ref])
+  @@index([failedAt, nextAttemptAt])
+}
+
+// What each store webhook did, so an admin can see failures and retry them.
+model IntegrationEvent {
+  id            Int      @id @default(autoincrement())
+  integrationId Int
+  topic         String
+  externalId    String?
+  outcome       String // APPLIED | REVIEW | IGNORED | FAILED
+  detail        String?
+  payload       String? // kept for retry; pruned after 30 days
+  createdAt     DateTime @default(now())
+
+  @@index([integrationId, id])
+  @@index([createdAt])
 }
