@@ -281,7 +281,7 @@ stock changes here — a POS sale, a return, or a manual stock edit:
 
 ```json
 POST <your webhook URL>
-X-Nodedr-Signature: sha256=<hex>
+X-ShopRetto-Signature: sha256=<hex>
 Content-Type: application/json
 
 {

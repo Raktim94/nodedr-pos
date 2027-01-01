@@ -190,7 +190,7 @@ const listenArgs = process.env.HOST ? [PORT, process.env.HOST] : [PORT];
 require('./lib/settings').getSettings().catch((err) => console.error('could not read shop settings at start', err));
 
 app.listen(...listenArgs, () => {
-  console.log(`nodedr-pos backend listening on ${process.env.HOST || '0.0.0.0'}:${PORT}`);
+  console.log(`shopretto backend listening on ${process.env.HOST || '0.0.0.0'}:${PORT}`);
   startScheduler();
   startSubmitter();
   startSync();

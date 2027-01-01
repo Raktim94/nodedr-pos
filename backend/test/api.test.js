@@ -152,7 +152,7 @@ test('MCP: initialize, list tools by scope, call create_bill', async () => {
     return JSON.parse(line ? line.slice(5) : t);
   };
   const init = await rpc(1, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } });
-  assert.equal(init.result.serverInfo.name, 'nodedr-pos');
+  assert.equal(init.result.serverInfo.name, 'shopretto');
   const tools = await rpc(2, 'tools/list', {});
   const names = tools.result.tools.map((t) => t.name).sort();
   assert.deepEqual(names, ['check_warranty', 'create_bill', 'get_bill', 'get_stock', 'get_store', 'list_categories', 'quote_cart', 'search_products']); // key has no orders:write

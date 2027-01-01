@@ -47,7 +47,7 @@ curl -X POST ${origin}/api/external/bills \
 # Local desktop client (stdio), run on the POS machine:
 { "mcpServers": { "shopretto": {
     "command": "node", "args": ["backend/src/mcp/stdio.js"],
-    "env": { "NODEDR_API_KEY": "nk_live_…", "DATABASE_URL": "file:./data/pos.db" } } } }`}</pre>
+    "env": { "SHOPRETTO_API_KEY": "nk_live_…", "DATABASE_URL": "file:./data/pos.db" } } } }`}</pre>
       <p className="mt-2 text-xs text-foreground-muted">{t("settings.integrations.toolsHint")}</p>
     </Card>
   );
@@ -281,7 +281,7 @@ function ApiKeyFormModal({
             <Field
               label={t("settings.integrations.webhookUrl")}
               type="url"
-              placeholder="https://your-storefront.com/api/webhooks/nodedr-pos"
+              placeholder="https://your-storefront.com/api/webhooks/shopretto"
               value={webhookUrl}
               onChange={(e) => setWebhookUrl(e.target.value)}
             />
@@ -326,7 +326,7 @@ function SecretRevealModal({ result, onClose }: { result: ApiKeyWithSecrets; onC
         )}
         {result.webhookSecret && (
           <p className="mt-1 text-xs text-foreground/50">
-            {t("settings.integrations.verifyBefore")}<code className="rounded bg-surface-muted px-1 py-0.5">X-Nodedr-Signature</code>{t("settings.integrations.verifyMiddle")}<code className="rounded bg-surface-muted px-1 py-0.5">sha256=&lt;hex&gt;</code>.
+            {t("settings.integrations.verifyBefore")}<code className="rounded bg-surface-muted px-1 py-0.5">X-ShopRetto-Signature</code>{t("settings.integrations.verifyMiddle")}<code className="rounded bg-surface-muted px-1 py-0.5">sha256=&lt;hex&gt;</code>.
           </p>
         )}
         <Button className="mt-5 w-full" onClick={onClose}>

@@ -53,8 +53,8 @@ Tax follows the shop's settings: if it adds tax at the till, a bill's total is h
 
 ### Webhooks (optional, per key, `https://` only)
 
-HMAC-SHA256 of the raw body in `X-Nodedr-Signature: sha256=<hex>`. `X-Nodedr-Event`
-names the event and `X-Nodedr-Delivery` stays the same across retries, so use it
+HMAC-SHA256 of the raw body in `X-ShopRetto-Signature: sha256=<hex>`. `X-ShopRetto-Event`
+names the event and `X-ShopRetto-Delivery` stays the same across retries, so use it
 to drop repeats.
 
 | Event | Sent to |
@@ -82,7 +82,7 @@ Retries can arrive out of order: compare `updatedAt`.
 ```json
 { "mcpServers": { "nodedr-pos": {
   "command": "node", "args": ["backend/src/mcp/stdio.js"],
-  "env": { "NODEDR_API_KEY": "nk_live_…", "DATABASE_URL": "file:./data/pos.db" } } } }
+  "env": { "SHOPRETTO_API_KEY": "nk_live_…", "DATABASE_URL": "file:./data/pos.db" } } } }
 ```
 
 Tools (shown only if the key has the scope): `search_products`, `get_stock`,

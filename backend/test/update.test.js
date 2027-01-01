@@ -117,8 +117,8 @@ test('CasaOS manifest pins every image + listing version to the app version', ()
   const path = require('node:path');
   const v = require('../package.json').version;
   const manifest = fs.readFileSync(path.join(__dirname, '../../casaos/docker-compose.yml'), 'utf8');
-  const images = [...manifest.matchAll(/image:\s*ghcr\.io\/raktim94\/(nodedr-pos-[a-z]+):(\S+)/g)];
-  assert.deepEqual(images.map((m) => m[1]).sort(), ['nodedr-pos-backend', 'nodedr-pos-frontend', 'nodedr-pos-updater']);
+  const images = [...manifest.matchAll(/image:\s*ghcr\.io\/raktim94\/(shopretto-[a-z]+):(\S+)/g)];
+  assert.deepEqual(images.map((m) => m[1]).sort(), ['shopretto-backend', 'shopretto-frontend', 'shopretto-updater']);
   for (const [, name, tag] of images) assert.equal(tag, v, `${name} is pinned to ${tag}, app version is ${v} — bump casaos/docker-compose.yml`);
   assert.match(manifest, new RegExp(`^  version: "${v.replace(/\./g, '\\.')}"`, 'm'), 'x-casaos version must match package.json');
   assert.match(manifest, new RegExp(`^      ${v.replace(/\./g, '\\.')} \\(`, 'm'), 'add release notes for this version');

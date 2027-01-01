@@ -14,7 +14,7 @@ const pkg = require('../../package.json');
 
 const REPO = process.env.UPDATE_REPO || 'Raktim94/shopretto';
 const BRANCH = process.env.UPDATE_BRANCH || 'master';
-const IMAGE = process.env.UPDATE_IMAGE || `ghcr.io/${REPO.toLowerCase().split('/')[0]}/nodedr-pos-backend`;
+const IMAGE = process.env.UPDATE_IMAGE || `ghcr.io/${REPO.toLowerCase().split('/')[0]}/shopretto-backend`;
 const CACHE_MS = 10 * 60 * 1000;
 
 let cache = null; // { at, latest, error }
@@ -124,7 +124,7 @@ async function applyUpdate() {
       signal: AbortSignal.timeout(10000),
     });
   } catch {
-    throw fail('Could not reach the updater container. Is "nodedr-pos-updater" running?', 502);
+    throw fail('Could not reach the updater container. Is "shopretto-updater" running?', 502);
   }
   if (res.status === 401) throw fail('The updater rejected the request (UPDATER_TOKEN mismatch)', 502);
   if (res.status === 409) throw fail('An update is already in progress', 409);

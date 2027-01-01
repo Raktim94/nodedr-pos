@@ -6,8 +6,8 @@ services:
     # Same name CI publishes (docker-publish.yml). `up --build` still builds
     # from source and tags it with this name; the in-app "Update now" button
     # (see the `updater` service below) pulls the published image under it.
-    image: ghcr.io/raktim94/nodedr-pos-backend:latest
-    container_name: nodedr-pos-backend
+    image: ghcr.io/raktim94/shopretto-backend:latest
+    container_name: shopretto-backend
     restart: unless-stopped
     environment:
       # Absolute path — do not go back to a ".." relative path here. Prisma's
@@ -42,7 +42,7 @@ services:
       UPDATER_URL: "http://updater:8080"
       # 2 when Caddy (--profile https) or a Cloudflare Tunnel sits in front of the frontend.
       TRUST_PROXY_HOPS: "${TRUST_PROXY_HOPS:-1}"
-      UPDATER_TOKEN: "${UPDATER_TOKEN:-nodedr-pos-updater}"
+      UPDATER_TOKEN: "${UPDATER_TOKEN:-shopretto-updater}"
     # The backend is intentionally NOT published to the host. It's reachable
     # only over the internal Docker network via the frontend's /api proxy,
     # which keeps the API off the LAN and shrinks the attack surface. To hit
@@ -90,8 +90,8 @@ services:
         # the backend service over the internal Docker network; never exposed
         # to the browser.
         BACKEND_URL: "http://backend:4000"
-    image: ghcr.io/raktim94/nodedr-pos-frontend:latest
-    container_name: nodedr-pos-frontend
+    image: ghcr.io/raktim94/shopretto-frontend:latest
+    container_name: shopretto-frontend
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-1994}:3000"
@@ -110,12 +110,12 @@ services:
   updater:
     build:
       context: ./updater
-    image: ghcr.io/raktim94/nodedr-pos-updater:latest
-    container_name: nodedr-pos-updater
+    image: ghcr.io/raktim94/shopretto-updater:latest
+    container_name: shopretto-updater
     restart: unless-stopped
     environment:
-      UPDATER_TOKEN: "${UPDATER_TOKEN:-nodedr-pos-updater}"
-      TARGET_CONTAINERS: "nodedr-pos-backend,nodedr-pos-frontend"
+      UPDATER_TOKEN: "${UPDATER_TOKEN:-shopretto-updater}"
+      TARGET_CONTAINERS: "shopretto-backend,shopretto-frontend"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
 
@@ -128,7 +128,7 @@ services:
   # http://<ip>:1994 — see README > Camera scanning over HTTPS.
   caddy:
     image: caddy:2-alpine
-    container_name: nodedr-pos-caddy
+    container_name: shopretto-caddy
     restart: unless-stopped
     profiles:
       - https
@@ -167,7 +167,7 @@ services:
   # conditional shell script.)
   cloudflared-quick:
     image: cloudflare/cloudflared:latest
-    container_name: nodedr-pos-cloudflared-quick
+    container_name: shopretto-cloudflared-quick
     restart: unless-stopped
     profiles:
       - cloudflare-quick
@@ -177,7 +177,7 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
-    container_name: nodedr-pos-cloudflared
+    container_name: shopretto-cloudflared
     restart: unless-stopped
     profiles:
       - cloudflare

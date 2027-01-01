@@ -54,9 +54,13 @@ async function sendOne(url, secret, delivery) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'X-ShopRetto-Signature': `sha256=${signature}`,
+      'X-ShopRetto-Event': delivery.event,
+      // Same id on every retry, so a receiver can drop repeats.
+      'X-ShopRetto-Delivery': String(delivery.id),
+      // The pre-rename names, for receivers already built against them.
       'X-Nodedr-Signature': `sha256=${signature}`,
       'X-Nodedr-Event': delivery.event,
-      // Same id on every retry, so a receiver can drop repeats.
       'X-Nodedr-Delivery': String(delivery.id),
     },
     body: delivery.payload,

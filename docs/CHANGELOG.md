@@ -2,7 +2,10 @@
 
 Highlights by version. Full notes are on the [releases page](https://github.com/Raktim94/shopretto/releases). Back to the [README](../README.md).
 
-## What's new in 1.12.0 (not released yet)
+## What's new in 1.12.0
+
+Containers and images are now named `shopretto-*` (the old image names are still published). Webhooks also send
+`X-ShopRetto-*` headers, and MCP reads `SHOPRETTO_API_KEY`. The old names keep working.
 
 **Run your own online store on ShopRetto.**
 - API and MCP: product photos and descriptions, categories, shop details, cart quote, add and edit products.

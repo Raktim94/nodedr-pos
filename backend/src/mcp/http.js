@@ -7,7 +7,7 @@ const { publicBaseUrl } = require('../lib/http');
 // server scoped to the caller's API key and tears it down afterwards, so
 // there is no session state to leak between keys and nothing to clean up.
 async function handleMcp(req, res) {
-  const server = new McpServer({ name: 'nodedr-pos', version: '1.2.0' });
+  const server = new McpServer({ name: 'shopretto', version: '1.2.0' });
   registerTools(server, {
     apiKey: req.apiKey,
     scopes: req.apiScopes,

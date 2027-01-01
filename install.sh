@@ -58,7 +58,7 @@ if [ -n "$HOST_TZ" ] && ! grep -q '^TZ=' .env 2>/dev/null; then echo "TZ=$HOST_T
 
 WANT_PORT="$(grep -m1 '^HOST_PORT=' .env 2>/dev/null | cut -d= -f2- || true)"
 WANT_PORT="${WANT_PORT:-${HOST_PORT:-1994}}"
-OWN_PORT="$(docker port nodedr-pos-frontend 3000/tcp 2>/dev/null | head -1 | sed 's/.*://' || true)"
+OWN_PORT="$(docker port shopretto-frontend 3000/tcp 2>/dev/null | head -1 | sed 's/.*://' || true)"
 
 if [ "$WANT_PORT" != "$OWN_PORT" ] && port_in_use "$WANT_PORT"; then
   NEW_PORT="$WANT_PORT"

@@ -1,7 +1,7 @@
 services:
   backend:
-    image: ghcr.io/raktim94/nodedr-pos-backend:@VERSION@
-    container_name: nodedr-pos-backend
+    image: ghcr.io/raktim94/shopretto-backend:@VERSION@
+    container_name: shopretto-backend
     restart: unless-stopped
     environment:
       TZ: "${TZ:-UTC}" # the shop's timezone decides where "today" starts
@@ -23,8 +23,8 @@ services:
       - 'c 189:* rmw'
       - 'c 180:* rmw'
   frontend:
-    image: ghcr.io/raktim94/nodedr-pos-frontend:@VERSION@
-    container_name: nodedr-pos-frontend
+    image: ghcr.io/raktim94/shopretto-frontend:@VERSION@
+    container_name: shopretto-frontend
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-1994}:3000"

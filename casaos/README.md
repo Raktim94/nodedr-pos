@@ -24,8 +24,8 @@ you don't need to wait for this to land in the official app store:
    https://raw.githubusercontent.com/Raktim94/shopretto/master/casaos/docker-compose.yml
    ```
 
-3. Install. CasaOS pulls the pre-built `ghcr.io/raktim94/nodedr-pos-backend`
-   and `ghcr.io/raktim94/nodedr-pos-frontend` images — there is no build
+3. Install. CasaOS pulls the pre-built `ghcr.io/raktim94/shopretto-backend`
+   and `ghcr.io/raktim94/shopretto-frontend` images — there is no build
    step, so it works even though CasaOS never touches this repo's source.
 4. Open it from the CasaOS dashboard, or go straight to
    `http://<your-casaos-box>:1994`. First launch walks you through creating
@@ -33,13 +33,13 @@ you don't need to wait for this to land in the official app store:
    install method.
 
 **Updating:** admins get an "Update available" banner in the app. Open
-**Settings → Updates → Update now** — the bundled `nodedr-pos-updater`
+**Settings → Updates → Update now** — the bundled `shopretto-updater`
 container downloads the new version and restarts the app (about a minute).
 Your data is untouched. (It needs the Docker socket, which is why the
 install form lists it.)
 
 Your data (the SQLite database) persists at
-`/DATA/AppData/nodedr-pos/data` on the CasaOS box, following the same
+`/DATA/AppData/shopretto/data` on the CasaOS box, following the same
 convention CasaOS's own backup/restore UI expects for every other app.
 
 ## Why two containers, and why USB device access
@@ -75,7 +75,7 @@ not `:latest`, tags). To publish a new version:
    **and** `linux/arm64` (a lot of CasaOS/ZimaOS boxes are ARM SBCs) and
    pushes them to GHCR.
 3. Confirm both new tags exist at
-   `ghcr.io/raktim94/nodedr-pos-backend` and `ghcr.io/raktim94/nodedr-pos-frontend`
+   `ghcr.io/raktim94/shopretto-backend` and `ghcr.io/raktim94/shopretto-frontend`
    before updating this file — CasaOS installs will fail outright if the
    pinned tag doesn't exist yet.
 
@@ -111,7 +111,7 @@ effort best done post-submission rather than guessed at here.
 ## Troubleshooting: "there are ports in use" (port 1994)
 
 CasaOS refuses to install if port 1994 or the container names
-(`nodedr-pos-frontend`, `-backend`, `-updater`) are already taken. The usual
+(`shopretto-frontend`, `-backend`, `-updater`) are already taken. The usual
 cause is **orphan containers**: CasaOS has forgotten the app (it is missing
 from `casaos-cli app-management list apps` and `/var/lib/casaos/apps/nodedr-pos`
 is gone) but the old containers are still running, for example after an
@@ -124,13 +124,29 @@ docker ps -a --filter name=nodedr-pos --format '{{.Names}} {{.Image}} {{.Ports}}
 ss -ltnp | grep :1994
 ```
 
-Fix (your data lives in `/DATA/AppData/nodedr-pos/data`, a bind mount that
+Fix (your data lives in `/DATA/AppData/shopretto/data`, a bind mount that
 survives container removal — back it up first anyway):
 
 ```bash
-cp -a /DATA/AppData/nodedr-pos/data ~/nodedr-pos-data-backup
-docker rm -f nodedr-pos-frontend nodedr-pos-backend nodedr-pos-updater
+cp -a /DATA/AppData/shopretto/data ~/nodedr-pos-data-backup
+docker rm -f shopretto-frontend shopretto-backend shopretto-updater
 docker network rm nodedr-pos_nodedr-pos
 ```
 
 Then install ShopRetto again from the app store.
+
+## Moving a pre-1.12 install (app named `nodedr-pos`) to `shopretto`
+
+The in-app "Update now" button keeps working on old installs; do this only to change the app name.
+**Do not uninstall the old app from the CasaOS dashboard first: that can delete its data.**
+
+```bash
+sudo docker stop nodedr-pos-frontend nodedr-pos-backend nodedr-pos-updater
+sudo mkdir -p /DATA/AppData/shopretto
+sudo cp -a /DATA/AppData/nodedr-pos/data /DATA/AppData/shopretto/   # the original stays as a backup
+sudo docker rm nodedr-pos-frontend nodedr-pos-backend nodedr-pos-updater
+sudo mv /var/lib/casaos/apps/nodedr-pos /root/nodedr-pos.casaos-app.bak
+```
+
+Then install `casaos/docker-compose.yml` (CasaOS: App Store > Custom Install > Import) and check your
+sales and products are there before deleting anything.

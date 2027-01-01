@@ -17,7 +17,7 @@ const crypto = require('node:crypto');
 
 const SOCKET = process.env.DOCKER_SOCKET || '/var/run/docker.sock';
 const TOKEN = process.env.UPDATER_TOKEN || '';
-const TARGETS = (process.env.TARGET_CONTAINERS || 'nodedr-pos-backend,nodedr-pos-frontend').split(',').map((s) => s.trim()).filter(Boolean);
+const TARGETS = (process.env.TARGET_CONTAINERS || 'shopretto-backend,shopretto-frontend').split(',').map((s) => s.trim()).filter(Boolean);
 const PORT = Number(process.env.PORT || 8080);
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 
@@ -48,7 +48,7 @@ const json = async (m, p, b) => { const t = await docker(m, p, b); return t ? JS
 const enc = encodeURIComponent;
 
 function splitImage(ref) {
-  // "ghcr.io/raktim94/nodedr-pos-backend:1.4.0" -> repo + tag (a registry port
+  // "ghcr.io/raktim94/shopretto-backend:1.4.0" -> repo + tag (a registry port
   // colon is before the last slash, so only a colon after it is a tag).
   const slash = ref.lastIndexOf('/');
   const colon = ref.indexOf(':', slash + 1);
