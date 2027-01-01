@@ -16,6 +16,7 @@ import { orderStatusLabel } from "@/lib/enumLabels";
 import type { TranslationKey } from "@/lib/i18n";
 import type { Order } from "@/lib/types";
 import { queryKeys } from "@/lib/queryKeys";
+import { AttentionPanel } from "./AttentionPanel";
 
 type Col = "NEW" | "PACKING" | "READY" | "COLLECTED";
 const COLUMNS: { key: Col; title: TranslationKey; hint: TranslationKey }[] = [
@@ -107,6 +108,7 @@ export default function OrdersPage() {
         }
       />
       <p className="sr-only" role="status" aria-live="polite">{announce}</p>
+      <AttentionPanel />
 
       {isLoading ? (
         <p className="text-foreground-muted">{t("orders.loading")}</p>
@@ -154,6 +156,7 @@ export default function OrdersPage() {
                         {channelLabel(t, o.channel)} · {o.fulfilment === "DELIVERY" ? t("orders.delivery") : t("orders.pickup")}
                       </Badge>
                       {o.paid && <Badge tone="good">{t("orders.paid")}</Badge>}
+                      {o.attention.length > 0 && <Badge tone="warn">{t("orders.needsAttention")}</Badge>}
                     </div>
                     {o.status !== "COLLECTED" && (
                       <div className="mt-2.5 flex gap-2">
@@ -217,7 +220,7 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
         bill,
         paymentMethod: method,
         amountPaid: bill && method === "CASH" ? Number(received) || 0 : 0,
-        serials: bill ? Object.fromEntries(Object.entries(serials).map(([k, v]) => [k, v.split(/[\s,;]+/).filter(Boolean)])) : {},
+        serials: Object.fromEntries(Object.entries(serials).map(([k, v]) => [k, v.split(/[\s,;]+/).filter(Boolean)])),
       }),
     onSuccess: () => { show(bill ? t("orders.billedToast", { code: order.pickupCode }) : t("orders.handedOverToast", { code: order.pickupCode }), "success"); onDone(); },
     onError: (e) => show(describeApiError(e, t("orders.handOverFailed")), "error"),
@@ -248,7 +251,7 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
         {bill && order.deliveryFee > 0 && !order.paid && (
           <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{t("orders.deliveryNotBilled", { amount: formatMoney(order.deliveryFee, sym) })}</p>
         )}
-        {bill && order.items.filter((i) => tracked.has(i.productId)).map((i) => (
+        {order.items.filter((i) => tracked.has(i.productId)).map((i) => (
           <label key={i.productId} className="flex flex-col gap-1 text-sm font-medium">
             {t("orders.imeiFor", { name: i.name, count: i.quantity })}
             <textarea value={serials[i.productId] ?? ""} onChange={(e) => setSerials((s) => ({ ...s, [i.productId]: e.target.value }))} rows={2} placeholder={t("orders.scanEachUnit")} className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs" />
@@ -268,7 +271,8 @@ function CollectDialog({ order, sym, onClose, onDone }: { order: Order; sym: str
             )}
           </>
         )}
-        <Button onClick={() => run.mutate()} disabled={run.isPending}>
+        {order.unmatched.length > 0 && <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">{t("orders.matchFirst")}</p>}
+        <Button onClick={() => run.mutate()} disabled={run.isPending || order.unmatched.length > 0}>
           {run.isPending ? t("orders.saving") : bill ? t("orders.billAndHandOver", { amount: formatMoney(order.total - order.deliveryFee, sym) }) : t("orders.handOverStock")}
         </Button>
       </div>

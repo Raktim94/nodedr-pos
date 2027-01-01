@@ -95,6 +95,72 @@ function CustomWebsiteCard() {
   );
 }
 
+interface Activity {
+  pending: number;
+  failures: { id: number; what: string; error: string; gaveUp: boolean }[];
+  events: { id: number; topic: string; externalId: string | null; outcome: "APPLIED" | "REVIEW" | "IGNORED" | "FAILED"; detail: string | null; createdAt: string; canRetry: boolean }[];
+}
+
+const OUTCOME = { APPLIED: ["good", "settings.online.outcomeApplied"], REVIEW: ["warn", "settings.online.outcomeReview"], IGNORED: ["neutral", "settings.online.outcomeIgnored"], FAILED: ["bad", "settings.online.outcomeFailed"] } as const;
+
+// What did not reach the store, and what its webhooks did here.
+function StoreActivity({ store, onClose }: { store: Store; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { show } = useToast();
+  const qc = useQueryClient();
+  const key = [...queryKeys.stores, store.id, "activity"];
+  const { data } = useQuery({ queryKey: key, queryFn: () => api.get<Activity>(`/integrations/${store.id}/activity`), refetchInterval: 5_000 });
+  const act = useMutation({
+    mutationFn: (path: string) => api.post<{ queued?: number }>(`/integrations/${store.id}/${path}`),
+    onSuccess: (r) => { if (r.queued !== undefined) show(t("settings.online.queued", { count: r.queued }), "success"); },
+    onError: (e) => show(describeApiError(e, t("settings.online.saveFailed")), "error"),
+    onSettled: () => qc.invalidateQueries({ queryKey: key }),
+  });
+  return (
+    <Modal title={t("settings.online.activityTitle", { name: store.name })} onClose={onClose}>
+      <div className="flex flex-col gap-4 text-sm">
+        {store.platform !== "generic" && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-foreground-muted">{t("settings.online.pending", { count: data?.pending ?? 0 })}</p>
+            <div className="flex gap-2">
+              <Button variant="secondary" disabled={act.isPending || !data?.failures.length} onClick={() => act.mutate("retry")}>{t("settings.online.retryFailed")}</Button>
+              <Button variant="secondary" disabled={act.isPending || !store.outboundConfigured} onClick={() => act.mutate("resync")}>{t("settings.online.resync")}</Button>
+            </div>
+          </div>
+        )}
+        <section>
+          <h3 className="font-semibold">{t("settings.online.failures")}</h3>
+          {!data?.failures.length && <p className="mt-1 text-foreground-muted">{t("settings.online.noFailures")}</p>}
+          <ul className="divide-y divide-border">
+            {data?.failures.map((f) => (
+              <li key={f.id} className="py-2">
+                <p className="font-medium">{f.what} <Badge tone={f.gaveUp ? "bad" : "warn"}>{t(f.gaveUp ? "settings.online.gaveUp" : "settings.online.retrying")}</Badge></p>
+                <p className="break-words text-xs text-foreground-muted">{f.error}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3 className="font-semibold">{t("settings.online.events")}</h3>
+          {!data?.events.length && <p className="mt-1 text-foreground-muted">{t("settings.online.noEvents")}</p>}
+          <ul className="divide-y divide-border">
+            {data?.events.map((ev) => (
+              <li key={ev.id} className="py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p><Badge tone={OUTCOME[ev.outcome][0]}>{t(OUTCOME[ev.outcome][1])}</Badge> <span className="font-mono text-xs">{ev.topic}{ev.externalId ? ` #${ev.externalId}` : ""}</span></p>
+                  <time className="text-xs text-foreground-muted" dateTime={ev.createdAt}>{new Date(ev.createdAt).toLocaleString()}</time>
+                </div>
+                {ev.detail && <p className="break-words text-xs text-foreground-muted">{ev.detail}</p>}
+                {ev.canRetry && <Button variant="ghost" className="text-xs" disabled={act.isPending} onClick={() => act.mutate(`events/${ev.id}/retry`)}>{t("settings.online.runAgain")}</Button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </Modal>
+  );
+}
+
 function StoresCard() {
   const { show } = useToast();
   const { t } = useTranslation();
@@ -104,6 +170,7 @@ function StoresCard() {
   const [adding, setAdding] = useState(false);
   const [secret, setSecret] = useState<{ url: string; secret: string } | null>(null);
   const [cfg, setCfg] = useState<Store | null>(null);
+  const [activity, setActivity] = useState<Store | null>(null);
   const [platform, setPlatform] = useState("woocommerce");
   const [name, setName] = useState("");
 
@@ -135,6 +202,7 @@ function StoresCard() {
               <code className="block truncate text-[11px] text-foreground-muted">{s.webhookUrl}</code>
             </div>
             <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setActivity(s)}>{t("settings.online.activity")}</Button>
               {s.platform !== "generic" && <Button variant="secondary" onClick={() => setCfg(s)}>{t("settings.online.stockSync")}</Button>}
               <Button variant="ghost" aria-label={t("settings.online.disconnectAria", { name: s.name })} onClick={() => remove.mutate(s.id)}><Trash2 className="h-4 w-4 text-danger" aria-hidden="true" /></Button>
             </div>
@@ -160,6 +228,7 @@ function StoresCard() {
           <Button className="mt-3 w-full" onClick={() => setSecret(null)}>{t("settings.online.copied")}</Button>
         </Modal>
       )}
+      {activity && <StoreActivity store={activity} onClose={() => setActivity(null)} />}
       {cfg && <OutboundDialog store={cfg} onClose={() => setCfg(null)} />}
     </Card>
   );

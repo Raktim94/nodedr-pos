@@ -262,6 +262,9 @@ export interface Order {
   paid: boolean;
   invoiceId: number | null;
   createdAt: string;
+  unmatched: { sku: string | null; name: string; quantity: number }[];
+  attention: { code: string; message: string }[];
+  refundStatus: "REQUIRED" | "PARTIAL" | "REFUNDED" | null;
   items: { productId: number; name: string; quantity: number; price: number }[];
 }
 
