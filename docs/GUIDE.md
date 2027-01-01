@@ -243,17 +243,17 @@ them. Run `docker volume ls` to see it.
 
 ## Backing up your data
 
-The database lives inside a Docker-managed volume rather than a plain host
-folder, so back it up via a throwaway container that mounts the volume
-read-only and copies the file out:
+The database lives inside a Docker-managed volume. Recent sales can still be in
+the `pos.db-wal` file beside it, so stop the shop for a moment and copy both:
 
 ```bash
+docker compose stop
 docker run --rm -v nodedr-pos_data:/data:ro -v "$PWD":/backup alpine \
-  cp /data/pos.db /backup/pos-backup-$(date +%Y%m%d).db
+  sh -c 'd=/backup/pos-backup-$(date +%Y%m%d); mkdir -p $d && cp /data/pos.db* $d/'
+docker compose start
 ```
 
-That drops a timestamped copy of `pos.db` in your current directory on the
-host.
+That drops a dated folder in your current directory. Keep the files together.
 
 ## Resetting / clearing data
 

@@ -44,7 +44,7 @@ const paths = {
     }),
   },
   '/orders/{ref}': { get: op('One order by your externalId or the POS id', 'orders:write', { params: [pp('ref')], result: ref('Order') }) },
-  '/orders/{ref}/payment': { post: op('Record that the website was paid', 'orders:write', { params: [pp('ref')], body: obj({ paymentRef: str }, ['paymentRef']), result: ref('Order') }) },
+  '/orders/{ref}/payment': { post: op('Record that the website was paid', 'orders:write', { params: [pp('ref')], body: obj({ paymentRef: str, amount: num }, ['paymentRef']), result: ref('Order') }) },
   '/orders/{ref}/cancel': { post: op('Cancel an open order', 'orders:write', { params: [pp('ref')], result: ref('Order') }) },
   '/bills': { post: op('Take a bill (idempotent on externalRef)', 'bills:write', { ok: '201', body: obj({ externalRef: str, customer: obj({ name: str, phone: str }), items: arr(cartItem), paymentMethod: str, amountPaid: num, discountType: str, discountValue: num }, ['externalRef', 'items']) }) },
   '/bills/{ref}': { get: op('A bill made with this key', 'bills:read', { params: [pp('ref')] }) },
@@ -67,7 +67,7 @@ const openapi = (serverUrl) => ({
       Error: obj({ error: str, details: { type: 'object' } }),
       Product: obj({ sku: str, barcode: str, name: str, description: str, category: str, stock: num, available: num, unit: str, price: num, sellingPrice: num, taxRate: num, imageUrl: str, trackSerial: bool, warrantyMonths: num, updatedAt: str }),
       Quote: obj({ items: arr(obj({ sku: str, name: str, quantity: num, price: num, taxRate: num, taxAmount: num, total: num, available: num, inStock: bool })), subtotal: num, taxAmount: num, taxInclusive: bool, deliveryFee: num, total: num, canOrder: bool, problems: arr(str) }),
-      Order: obj({ id: num, channel: str, externalId: str, status: { type: 'string', enum: ['NEW', 'PACKING', 'READY', 'COLLECTED', 'CANCELLED'] }, fulfilment, pickupCode: str, customerName: str, customerPhone: str, customerEmail: str, total: num, taxAmount: num, deliveryFee: num, paid: bool, paymentRef: str, note: str, shippingAddress: address, holdExpiresAt: str, invoiceId: num, createdAt: str, updatedAt: str, items: arr(obj({ productId: num, name: str, quantity: num, price: num })) }),
+      Order: obj({ id: num, channel: str, externalId: str, status: { type: 'string', enum: ['NEW', 'PACKING', 'READY', 'COLLECTED', 'CANCELLED'] }, fulfilment, pickupCode: str, customerName: str, customerPhone: str, customerEmail: str, total: num, taxAmount: num, deliveryFee: num, paid: bool, paymentRef: str, note: str, shippingAddress: address, holdExpiresAt: str, sourceTotals: { type: 'object' }, unmatched: arr(obj({ sku: str, name: str, quantity: num, price: num })), attention: arr(obj({ code: str, message: str })), refundStatus: { type: 'string', enum: ['REQUIRED', 'PARTIAL', 'REFUNDED'] }, invoiceId: num, createdAt: str, updatedAt: str, items: arr(obj({ productId: num, name: str, quantity: num, price: num })) }),
     },
   },
 });

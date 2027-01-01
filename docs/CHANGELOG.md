@@ -10,6 +10,11 @@ Highlights by version. Full notes are on the [releases page](https://github.com/
 - Webhooks are saved and retried for about 8 hours, with new product events and a test button in the API.
 - OpenAPI description at `/api/external/openapi.json`.
 - Fixed: the API now returns the discounted `price`; order totals include tax added at the till; links behind the web proxy use your address.
+- Fixed overselling: the till, bills API, stock changes and hand-over all respect stock held by open online orders.
+- WooCommerce and Shopify orders now follow later payment, cancellation and refund updates, keep the store's amounts and address, and flag unknown SKUs instead of dropping them. Shopify moved to Admin API 2026-10.
+- Pushes to the store are queued in the database, retried, and shown under Settings → Online stores → Activity.
+- Android app (scans barcodes with the camera, prints to Bluetooth receipt printers) and an example storefront.
+- Upgrade note: adds columns and two tables; nothing existing is rewritten. Shopify custom apps need `read_products`, `write_inventory` and `write_orders`.
 
 ## What's new in 1.11.0
 

@@ -2,9 +2,31 @@
 
 You can build any storefront — plain HTML + a backend, Next.js, Laravel, Django,
 a mobile app — and connect it to ShopRetto with a small REST API. Your website
-takes the order **and the payment and issues the customer's invoice**; the POS
-only reserves stock, lets the shop pack and hand the order over, and tells your
-site every time the status changes. **The POS never bills online orders.**
+takes the order and the payment; the POS reserves stock, lets the shop pack and
+hand the order over, and tells your site every time the status changes.
+
+**Who issues the invoice depends on whether the order was paid online:**
+
+| Order | At hand-over | Where the sale is recorded |
+| --- | --- | --- |
+| Paid online (`paid`) | Stock goes down. No POS bill | Your website's invoice. It is **not** in the POS sales reports |
+| Not paid (pay at pickup, cash on delivery) | The POS bills the goods at the prices quoted when the order was placed | POS invoice and reports. The delivery charge is **not** on that bill; collect and record it separately |
+
+## What you build, and what ShopRetto does
+
+| ShopRetto | Your website |
+| --- | --- |
+| Products, photos, price and sellable stock | Catalogue pages, search, cart, checkout screens |
+| Cart pricing (`/quote`), stock reservation, unpaid-hold expiry | Payment gateway, server-side payment check, refunds |
+| Shop-side order board, pickup code, hand-over | Invoice for online payments, shopper accounts |
+| Status webhooks with retries | Email/SMS to shoppers, delivery and courier, returns policy |
+
+A small working example (Node, no dependencies, pay-later orders only) is in
+[`examples/storefront`](../examples/storefront).
+
+```bash
+SHOPRETTO_URL=http://localhost:1994 SHOPRETTO_KEY=nk_live_… node examples/storefront/server.mjs
+```
 
 ```
  your website ──POST /api/external/orders──▶  POS  (reserves stock, returns a pickup code)
@@ -42,8 +64,10 @@ curl -H "Authorization: Bearer $KEY" "$BASE/products?limit=200"
 ```
 
 Show `price` (it includes the product's own discount; `sellingPrice` is the list
-price), `imageUrl` and `available` (stock minus open orders). Poll with
-`updatedSince=<ISO date>` or listen for `product.*` and `stock.updated` webhooks.
+price), `imageUrl` and `available` (stock minus open orders). Always sell against
+`available`, never `stock`. Listen for `stock.updated` (`{sku, stock, available}`)
+and `product.*` webhooks, and re-read the catalogue now and then: `updatedSince`
+does not reflect reservations made by orders.
 
 ## 3. Price the cart
 
@@ -81,10 +105,17 @@ charge cards. **Verify the payment on your server**, then:
 
 ```bash
 curl -X POST $BASE/orders/web-1001/payment -H "Authorization: Bearer $KEY" \
-  -H "Content-Type: application/json" -d '{"paymentRef":"pay_abc123"}'
+  -H "Content-Type: application/json" -d '{"paymentRef":"pay_abc123","amount":540}'
 ```
 
-A `409` here means the order was already cancelled: refund the shopper.
+Send `amount` so a short payment is refused. A `409` means the order was not
+marked paid: read the message. If the order had already been cancelled (the hold
+ran out), the payment is recorded on it and flagged **Refund required** for the
+shop; refund the shopper. One `paymentRef` can pay only one order.
+
+Only call this after your **server** has verified the payment with the gateway
+(signature or API lookup). Never trust a "payment succeeded" message from the
+browser.
 
 ## 5. Follow the order
 
@@ -107,9 +138,36 @@ poll `GET /orders?updatedSince=…`, or cancel with `POST /orders/:ref/cancel`.
 ## 6. What happens at the shop
 
 Staff see the items, address, phone and note, pack, and press **Hand over**.
-Stock goes down then. A `paid` order is not billed again by the POS. An unpaid
-one is billed at hand-over; the bill covers the goods, and the POS tells staff to
-collect the delivery charge separately.
+Stock goes down then. Billing follows the table at the top. While an order is
+open its quantities are held: the till cannot sell them.
+
+Cancelling a paid order marks it **Refund required**. ShopRetto does not move
+money. Refund through your gateway, then staff record the refund reference on the
+order.
+
+## Running it safely
+
+* HTTPS for anything outside the shop's own network.
+* One key per website, with only the scopes it needs. Revoke it if it leaks.
+* Retry failed calls with the same `externalId` / `paymentRef`; both are safe to repeat.
+* After downtime, catch up with `GET /orders?updatedSince=…`.
+* Unpaid orders reserve real stock: rate-limit and bot-protect your checkout, and
+  use `holdMinutes` for online payments.
+* Back up the POS database (see the [user guide](GUIDE.md#backing-up-your-data)).
+
+## Before you take real orders (staging checklist)
+
+Use a copy of the shop with test products and your gateway's test mode.
+
+- [ ] Order reduces `available`; the till refuses to sell the held units
+- [ ] Sending the same order twice creates one order
+- [ ] Test payment marks it paid; a wrong amount is refused
+- [ ] Unpaid order with `holdMinutes` cancels itself and frees the stock
+- [ ] Payment after expiry shows **Refund required**
+- [ ] Pack, ready and hand over reach your webhook with a valid signature
+- [ ] Cancel a paid order, refund it at the gateway, record the reference
+- [ ] Stop your webhook receiver, change an order, start it: the update arrives
+- [ ] Hand over one unpaid order and check the bill and the delivery charge
 
 ## Python example
 
@@ -128,5 +186,6 @@ print(r.json()["order"]["pickupCode"])
 
 WooCommerce and Shopify connect with a signed webhook instead (Settings →
 Online stores). A different platform that can send webhooks can use the
-**Custom website (signed webhook)** option there. See [API.md](API.md) for the
-complete reference, including the MCP endpoint for AI agents.
+**Custom website (signed webhook)** option there. See
+[STORE_INTEGRATIONS.md](STORE_INTEGRATIONS.md); [API.md](API.md) has the REST and
+MCP reference.

@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">ShopRetto</string>
+    <string name="setup_title">Connect to your shop</string>
+    <string name="setup_hint">Server address, e.g. 192.168.1.20:1994</string>
+    <string name="connect">Connect</string>
+    <string name="checking">Checking…</string>
+    <string name="not_found">No ShopRetto server answered at that address. Check that the phone is on the shop network.</string>
+    <string name="scan_hint">Point the camera at a barcode</string>
+    <string name="torch">Torch</string>
+    <string name="camera_denied">Camera permission is needed to scan.</string>
+</resources>

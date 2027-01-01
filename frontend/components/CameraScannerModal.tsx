@@ -8,6 +8,7 @@ import { Camera, RotateCw, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useTranslation } from "@/components/I18nProvider";
 import type { TranslationKey } from "@/lib/i18n";
+import { callNative, isNativeApp } from "@/lib/native";
 
 interface CameraScannerModalProps {
   onClose: () => void;
@@ -62,7 +63,30 @@ function applyContinuousFocus(controls: IScannerControls) {
 // looking" state, not a real failure, so it's deliberately ignored below.
 // Only a rejection of decodeFromConstraints itself (camera permission
 // denied, no camera, stream failed to start) is treated as an error.
-export function CameraScannerModal({ onClose, onScan }: CameraScannerModalProps) {
+// In the Android app the phone's native scanner replaces the web camera view
+// (it also works when the shop is served over plain http on the LAN).
+export function CameraScannerModal(props: CameraScannerModalProps) {
+  return isNativeApp() ? <NativeScan {...props} /> : <WebScanner {...props} />;
+}
+
+function NativeScan({ onClose, onScan }: CameraScannerModalProps) {
+  const handlers = useRef({ onClose, onScan });
+  useEffect(() => {
+    handlers.current = { onClose, onScan };
+  });
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    callNative("scan").then(
+      (code) => (code ? handlers.current.onScan(code) : handlers.current.onClose()),
+      () => handlers.current.onClose()
+    );
+  }, []);
+  return null;
+}
+
+function WebScanner({ onClose, onScan }: CameraScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onScanRef = useRef(onScan);
   const [facingMode, setFacingMode] = useState<FacingMode>("environment");

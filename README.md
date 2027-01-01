@@ -159,7 +159,7 @@ Only port 1994 is exposed. The API stays on the internal Docker network, and dat
 | [User guide](docs/GUIDE.md) | Daily use, returns, customer dues, backups |
 | [Hardware setup](docs/HARDWARE.md) | Scanners, cameras, printers, customer display |
 | [Developer reference](docs/DEVELOPMENT.md) | Architecture, local development, API, security |
-| [API and MCP](docs/API.md) · [Custom store](docs/CUSTOM_STORE.md) | Connecting a website |
+| [API and MCP](docs/API.md) · [Custom store](docs/CUSTOM_STORE.md) · [WooCommerce/Shopify](docs/STORE_INTEGRATIONS.md) · [Android app](android/README.md) | Connecting a website |
 | [Roadmap](docs/ROADMAP.md) | What is verified and what still needs real hardware |
 | [Changelog](docs/CHANGELOG.md) | What changed |
 | [AI integration prompt](prompts/AI_INTEGRATION_PROMPT.md) | Let a coding agent connect your store ([AGENTS.md](AGENTS.md), [llms.txt](llms.txt)) |

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop</title>
+<style>
+  :root { color-scheme: light; --ink: #14211a; --soft: #55635a; --line: #dde4de; --brand: #176c45; --bg: #f7f9f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; display: grid; gap: 2rem; }
+  h1 { font-size: 2rem; letter-spacing: -0.04em; margin: 0; }
+  h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: .75rem; align-items: center; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+  li img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+  li .name { flex: 1; min-width: 0; }
+  small { display: block; color: var(--soft); }
+  input, select, button { font: inherit; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); padding: 0 .75rem; background: #fff; color: inherit; }
+  input[type=number] { width: 5rem; }
+  button { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+  form { display: grid; gap: .75rem; max-width: 24rem; }
+  label { display: grid; gap: .25rem; }
+  output { display: block; font-weight: 600; }
+  [hidden] { display: none; }
+</style>
+<main>
+  <h1 id="shop">Shop</h1>
+  <section aria-labelledby="h-products"><h2 id="h-products">Products</h2><ul id="products"></ul></section>
+  <form id="checkout">
+    <h2>Checkout</h2>
+    <label>How<select name="fulfilment"><option value="PICKUP">Pick up at the shop</option><option value="DELIVERY">Deliver to me</option></select></label>
+    <label>Name<input name="name" autocomplete="name" required></label>
+    <label>Phone<input name="phone" type="tel" autocomplete="tel" required></label>
+    <div id="where" hidden>
+      <label>Address<input name="address" autocomplete="street-address"></label>
+      <label>City<input name="city" autocomplete="address-level2"></label>
+      <label>Postal code<input name="postalCode" autocomplete="postal-code"></label>
+    </div>
+    <output id="total" aria-live="polite">Your cart is empty.</output>
+    <button disabled>Place order, pay later</button>
+    <output id="result" role="status"></output>
+  </form>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const form = $('checkout'), button = form.querySelector('button');
+  const qty = new Map();
+  let money = (n) => n.toFixed(2);
+  // randomUUID only exists on https and localhost.
+  const newRef = () => crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2);
+  let ref = newRef();
+  let quoting = 0;
+  const items = () => [...qty].filter(([, q]) => q > 0).map(([sku, quantity]) => ({ sku, quantity }));
+
+  async function post(url, body) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    return data;
+  }
+
+  async function quote() {
+    const mine = ++quoting;
+    button.disabled = true;
+    if (!items().length) return ($('total').textContent = 'Your cart is empty.');
+    try {
+      const q = await post('/api/quote', { fulfilment: form.fulfilment.value, items: items() });
+      if (mine !== quoting) return;
+      $('total').textContent = q.canOrder ? `Total ${money(q.total)}` + (q.deliveryFee ? ` (delivery ${money(q.deliveryFee)})` : '') : q.problems.join(' ');
+      button.disabled = !q.canOrder;
+    } catch (e) { if (mine === quoting) $('total').textContent = e.message; }
+  }
+
+  function row(p) {
+    const li = document.createElement('li');
+    if (p.imageUrl) { const img = document.createElement('img'); img.src = p.imageUrl; img.alt = ''; li.append(img); }
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = p.name;
+    const note = document.createElement('small');
+    note.textContent = p.available > 0 ? money(p.price) : 'Out of stock';
+    name.append(note);
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'number', min: 0, max: Math.max(0, Math.min(20, p.available)), value: 0, disabled: !(p.available > 0), ariaLabel: `Quantity of ${p.name}` });
+    input.addEventListener('input', () => { qty.set(p.sku, Number(input.value)); quote(); });
+    li.append(name, input);
+    return li;
+  }
+
+  async function load() {
+    const res = await fetch('/api/catalogue');
+    if (!res.ok) return ($('products').textContent = 'The shop is not reachable. Try again shortly.');
+    const { store, products } = await res.json();
+    document.title = $('shop').textContent = store.name || 'Shop';
+    const code = store.currency?.code || store.currencyCode;
+    if (code) money = (n) => new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(n);
+    $('products').replaceChildren(...(products.length ? products.map(row) : [Object.assign(document.createElement('li'), { textContent: 'Nothing for sale yet.' })]));
+  }
+
+  form.fulfilment.addEventListener('change', () => {
+    const delivery = form.fulfilment.value === 'DELIVERY';
+    $('where').hidden = !delivery;
+    form.address.required = delivery;
+    quote();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    try {
+      const order = await post('/api/order', { ...Object.fromEntries(new FormData(form)), ref, items: items() });
+      $('result').textContent = `Order placed. Your code is ${order.pickupCode}. Total to pay: ${money(order.total)}.`;
+      qty.clear();
+      ref = newRef();
+      form.reset();
+      $('where').hidden = true;
+      await load();
+      quote();
+    } catch (err) {
+      $('result').textContent = err.message;
+      button.disabled = false;
+    }
+  });
+  load();
+</script>
+</html>

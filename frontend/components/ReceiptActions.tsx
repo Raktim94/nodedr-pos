@@ -10,6 +10,7 @@ import { useShopSettings } from "@/hooks/useShopSettings";
 import { loadHardware, receiptVia } from "@/lib/hardware/config";
 import { printReceiptDirect } from "@/lib/hardware/printing";
 import { useHardware } from "@/hooks/useHardware";
+import { isNativeApp } from "@/lib/native";
 
 // Two printing paths, deliberately kept side by side rather than one
 // replacing the other:
@@ -23,7 +24,9 @@ export function ReceiptActions({ invoiceId, className }: { invoiceId: number; cl
   const { data: shop } = useShopSettings();
   const [config] = useHardware();
   const [printing, setPrinting] = useState(false);
-  const usb = !["network", "bluetooth", "serial", "webusb", "rawbt"].includes(config.receipt.via);
+  // The Android app has no browser print dialog, and prints over Bluetooth.
+  const native = isNativeApp();
+  const usb = !native && !["network", "bluetooth", "serial", "webusb", "rawbt"].includes(config.receipt.via);
 
   async function printDirect() {
     setPrinting(true);
@@ -41,10 +44,12 @@ export function ReceiptActions({ invoiceId, className }: { invoiceId: number; cl
 
   return (
     <div className={`flex flex-wrap gap-2 ${className || ""}`}>
-      <Button type="button" variant="secondary" onClick={() => openReceiptPrint(invoiceId)}>
-        <Printer className="h-4 w-4" aria-hidden="true" />
-        {t("receipt.print")}
-      </Button>
+      {!native && (
+        <Button type="button" variant="secondary" onClick={() => openReceiptPrint(invoiceId)}>
+          <Printer className="h-4 w-4" aria-hidden="true" />
+          {t("receipt.print")}
+        </Button>
+      )}
       <a href={`/api/print/${invoiceId}/pdf`} download className="contents">
         <Button type="button" variant="secondary">
           <Download className="h-4 w-4" aria-hidden="true" />

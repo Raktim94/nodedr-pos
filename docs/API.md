@@ -39,7 +39,7 @@ product). A product without a SKU is invisible to the API and MCP.
 | `GET /bills/:invoiceNumberOrExternalRef` | Only bills made with this key |
 | `GET /bills/:ref/pdf?layout=a4\|receipt` | PDF bill |
 | `POST /orders` | `{externalId, fulfilment, customer, items:[{sku,quantity}], paid, paymentRef, note, shippingAddress:{line1,line2,city,state,postalCode,country}, holdMinutes}` → reserves stock, returns a `pickupCode`. `DELIVERY` needs `shippingAddress`. Idempotent on `externalId` |
-| `POST /orders/:ref/payment` | `{paymentRef}` after your payment gateway confirms. Repeating it is safe; `409` if the order is cancelled or handed over |
+| `POST /orders/:ref/payment` | `{paymentRef, amount?}` after your server has verified the payment. Repeating it is safe. `409` if `amount` is below the total, the reference paid another order, or the order is cancelled (the payment is then recorded and flagged for refund) |
 | `GET /orders?status=NEW,READY&updatedSince=ISO&limit=100` | Poll your own orders — newest change first. Use it as a fallback or to catch up after downtime |
 | `GET /orders/:ref`, `POST /orders/:ref/cancel` | Own orders only |
 | `GET /warranty/:serial` | Product, sale date, warranty end, days left, history (buyer name/phone omitted) |
@@ -59,7 +59,7 @@ to drop repeats.
 
 | Event | Sent to |
 | --- | --- |
-| `stock.updated` | every key with a webhook |
+| `stock.updated` (`changes: [{sku, stock, available}]`) | every key with a webhook |
 | `product.created`, `product.updated`, `product.deleted` | keys with `products:read`. CSV imports send `stock.updated` only; catch up with `updatedSince` |
 | `order.created`, `order.updated` | **only the key that owns the order** |
 | `ping` | the key that asked for a test |
@@ -93,11 +93,6 @@ money rules are identical.
 
 ## Stores (WooCommerce / Shopify / generic)
 
-Settings → Online stores → Connect. You get a webhook URL and a signing secret
-(shown once). Orders become click-and-collect/delivery orders matched by SKU.
-Stock changes here are pushed back (debounced, one call per SKU per ~2.5 s).
-**Order status is pushed back too:** WooCommerce orders are set to
-`processing` / `completed` / `cancelled` and get a customer note with the
-pickup code when ready; Shopify orders get a `nodedr-packing` / `nodedr-ready` /
-`nodedr-collected` tag (and are cancelled when cancelled here). Needs the
-store's outbound credentials saved on the integration.
+Settings → Online stores → Connect. Setup, what is imported, what is pushed back,
+failures and the staging checklist are in
+[STORE_INTEGRATIONS.md](STORE_INTEGRATIONS.md).

@@ -1,6 +1,7 @@
 // What is plugged into THIS till. Kept in the browser, not the database: two
 // tills of one shop often have different printers and scales.
 import { DEFAULT_SCALE, type ScaleConfig } from "../scale.ts";
+import { isNativeApp } from "../native.ts";
 
 export type DirectVia = "usb" | "network" | "bluetooth" | "serial" | "webusb" | "rawbt";
 export type ReceiptVia = "default" | "browser" | DirectVia;
@@ -39,5 +40,8 @@ export function saveHardware(config: HardwareConfig) {
 }
 
 /** How this till prints receipts when the app prints by itself. */
-export const receiptVia = (config: HardwareConfig, shopDefault: "browser" | "usb" | undefined) =>
-  config.receipt.via === "default" ? (shopDefault ?? "browser") : config.receipt.via;
+export const receiptVia = (config: HardwareConfig, shopDefault: "browser" | "usb" | undefined): Exclude<ReceiptVia, "default"> => {
+  const via = config.receipt.via === "default" ? (shopDefault ?? "browser") : config.receipt.via;
+  // The Android app has no browser print dialog: use the Bluetooth printer.
+  return via === "browser" && isNativeApp() ? "bluetooth" : via;
+};

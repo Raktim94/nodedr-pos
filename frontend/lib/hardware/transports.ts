@@ -1,7 +1,8 @@
 // Printers attached to the device running the browser. All of these need a
 // secure context (HTTPS or localhost) and Chrome or Edge, except RawBT, which
 // needs the RawBT app on Android.
-import { rawbtUrl } from "./escpos.ts";
+import { rawbtUrl, toBase64 } from "./escpos.ts";
+import { callNative, isNativeApp } from "../native.ts";
 import { portId, pickSerial, requestSerial } from "./serial.ts";
 
 export type BrowserVia = "bluetooth" | "serial" | "webusb" | "rawbt";
@@ -11,6 +12,8 @@ export const isBrowserVia = (via: string): via is BrowserVia => ["bluetooth", "s
 
 export function transportSupported(via: BrowserVia): boolean {
   if (typeof navigator === "undefined") return false;
+  // The Android app prints to paired Bluetooth printers itself.
+  if (via === "bluetooth" && isNativeApp()) return true;
   if (via === "rawbt") return /android/i.test(navigator.userAgent);
   return { bluetooth: "bluetooth", serial: "serial", webusb: "usb" }[via] in navigator;
 }
@@ -33,6 +36,7 @@ const usbDevices: Partial<Record<Role, any>> = {};
 
 /** Opens the browser's device picker (must follow a click). Returns a name to show. */
 export async function connectPrinter(via: BrowserVia, role: Role): Promise<{ name: string; portId?: string }> {
+  if (via === "bluetooth" && isNativeApp()) return { name: await callNative("pickPrinter") };
   if (via === "bluetooth") {
     ble[role] = await nav().bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
     return { name: ble[role].name || "Bluetooth" };
@@ -115,7 +119,8 @@ export async function writeDevice(via: BrowserVia, role: Role, data: Uint8Array,
   if (!transportSupported(via)) {
     throw new Error("This browser cannot reach that printer. Use Chrome or Edge over HTTPS (or RawBT on Android).");
   }
-  if (via === "bluetooth") await writeBluetooth(role, data);
+  if (via === "bluetooth" && isNativeApp()) await callNative("print", toBase64(data));
+  else if (via === "bluetooth") await writeBluetooth(role, data);
   else if (via === "webusb") await writeUsb(role, data);
   else if (via === "serial") await writeSerial(role, data, serialOptions.baudRate, serialOptions.portId);
   else window.location.href = rawbtUrl(data);
