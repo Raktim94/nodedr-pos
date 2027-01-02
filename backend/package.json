@@ -35,11 +35,11 @@
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
-    "node-forge": "^1.5.0",
+    "node-forge": "^1.6.0",
     "nodemailer": "^10.6.7",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
-    "read-excel-file": "^9.3.32",
+    "read-excel-file": "^9.3.33",
     "usb": "2.18.0",
     "zod": "^4.6.7"
   },
